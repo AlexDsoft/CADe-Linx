@@ -153,6 +153,10 @@ class CircuitSimulator:
                 )
                 c.energized = has_diff
 
+                # Toda bobina energizada (contactor o temporizador) activa al instante sus contactos auxiliares NO/NC
+                if isinstance(c, (ContactorCoil, TimerCoilTON, TimerCoilTOF)) and c.energized:
+                    active_coils.add(c.label.strip().upper())
+
                 if isinstance(c, TimerCoilTON):
                     if c.energized:
                         c.remaining_sec = max(0.0, c.remaining_sec - dt_sec)
@@ -169,9 +173,6 @@ class CircuitSimulator:
                             c.remaining_sec = max(0.0, c.remaining_sec - dt_sec)
                             if c.remaining_sec > 0.01:
                                 active_tof.add(c.label.strip().upper())
-                elif isinstance(c, ContactorCoil):
-                    if c.energized:
-                        active_coils.add(c.label.strip().upper())
 
         # 4. Actualizar contactos asociados a bobinas, relés térmicos y temporizadores
         tripped_thermals = {
