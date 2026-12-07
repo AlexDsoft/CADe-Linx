@@ -953,30 +953,7 @@ def _synced_double_click(self, event):
             self.label = new_label.strip().upper()
             self.update()
 
-    if self.label != old_label and self.scene():
-        associated = [
-            it for it in self.scene().items()
-            if isinstance(it, ElectricalComponent) and it is not self
-            and not getattr(it, "_is_ghost", False) and it.label.upper() == old_label.upper()
-        ]
-        if associated:
-            resp = QMessageBox.question(
-                None,
-                "Sincronizar contactos asociados",
-                f"Se han encontrado {len(associated)} elemento(s) asociado(s) con el nombre '{old_label}'.\n"
-                f"¿Deseas actualizarlos todos automáticamente a '{self.label}'?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.Yes
-            )
-            if resp == QMessageBox.StandardButton.Yes:
-                for it in associated:
-                    it.label = self.label
-                    it.update()
-
-
-
-
-class TerminalBlock(ElectricalComponent):
+   class TerminalBlock(ElectricalComponent):
     def __init__(self, label: str = "1"):
         super().__init__(label)
         self.t_in = self.add_terminal("1", 0, -15)
