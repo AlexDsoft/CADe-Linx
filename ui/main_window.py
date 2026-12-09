@@ -448,6 +448,11 @@ class MainWindow(QMainWindow):
             self.view.push_undo()
             load_schematic(self.scene, path)
 
+    def open_file(self, path: str):
+        self.stop_simulation()
+        self.view.push_undo()
+        load_schematic(self.scene, path)
+
     def export_sheet(self):
         self.stop_simulation()
         self.reset_tool_selection()

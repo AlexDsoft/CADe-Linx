@@ -27,6 +27,10 @@ def main():
     if not app.windowIcon().isNull():
         window.setWindowIcon(app.windowIcon())
     window.show()
+    for arg in sys.argv[1:]:
+        if os.path.isfile(arg):
+            window.open_file(os.path.abspath(arg))
+            break
     sys.exit(app.exec())
 
 
