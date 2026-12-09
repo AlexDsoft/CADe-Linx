@@ -809,10 +809,10 @@ class TerminalBlock(ElectricalComponent):
         super().__init__(label)
         self.t_in = self.add_terminal("1", 0, -15)
         self.t_out = self.add_terminal("2", 0, 15)
-
+    
     def internal_connections(self):
         return [("1", "2")]
-
+    
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QPen(QColor("#111111"), 2.0))
