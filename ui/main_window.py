@@ -527,7 +527,8 @@ class MainWindow(QMainWindow):
             <h1 style="color:#0D47A1; margin-bottom:2px;">⚡ CADe Linx — Simulador de Automatismos Eléctricos</h1>
             <p style="font-size:14px; margin-top:2px; color:#334155;">
                 <b>Creador y Autor del Programa:</b> <span style="color:#1565C0; font-weight:bold;">Aleixandre Berlanga</span><br>
-                <b>Normativa de Simbología y Referenciado:</b> UNE-EN 60617 (IEC 60617) &bull; EN 50005 &bull; UNE-EN 81346
+                <b>Normativa de Simbología y Referenciado:</b> UNE-EN 60617 (IEC 60617) &bull; EN 50005 &bull; UNE-EN 81346<br>
+                <b>Licencia:</b> GNU General Public License v3.0 (GPL-3.0) &bull; Copyright &copy; 2026 Aleixandre Berlanga
             </p>
             <hr style="border: 1px solid #E2E8F0;">
 
