@@ -24,3 +24,11 @@
     pyinstaller --noconfirm --onefile --windowed --name "CADe_Linx" main.py
 
 El ejecutable independiente se generará dentro de la carpeta `dist/CADe_Linx`.
+---
+
+## Autoría y Licencia
+
+* **Autor:** AlexDsoft
+* **Licencia:** Este proyecto está distribuido bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**. Puedes usarlo, estudiarlo, compartirlo y modificarlo libremente siempre que mantengas la atribución al autor original y distribuyas cualquier modificación bajo la misma licencia. Consulta el archivo [LICENSE](LICENSE) para más detalles.
+
+Copyright © 2026 AlexDsoft
