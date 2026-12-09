@@ -26,7 +26,10 @@ class CircuitSimulator:
                 item.energized = False
                 if not item.__class__.__name__.startswith("Fuse"):
                     item.active_state = False
-                if hasattr(item, "delay_sec"):
+                if isinstance(item, TimerCoilTOF):
+                    item.remaining_sec = 0.0
+                    item._tof_triggered = False
+                elif hasattr(item, "delay_sec"):
                     item.remaining_sec = float(item.delay_sec)
                 for t in item.terminals:
                     t.potential = None
@@ -166,13 +169,22 @@ class CircuitSimulator:
                         c.remaining_sec = float(c.delay_sec)
                 elif isinstance(c, TimerCoilTOF):
                     if c.energized:
+                        c._tof_triggered = True
                         c.remaining_sec = float(c.delay_sec)
                         active_tof.add(c.label.strip().upper())
                     else:
-                        if c.remaining_sec > 0.0:
-                            c.remaining_sec = max(0.0, c.remaining_sec - dt_sec)
-                            if c.remaining_sec > 0.01:
-                                active_tof.add(c.label.strip().upper())
+                        if getattr(c, "_tof_triggered", False):
+                            if c.remaining_sec > 0.0:
+                                c.remaining_sec = max(0.0, c.remaining_sec - dt_sec)
+                                if c.remaining_sec > 0.01:
+                                    active_tof.add(c.label.strip().upper())
+                                else:
+                                    c.remaining_sec = 0.0
+                                    c._tof_triggered = False
+                            else:
+                                c._tof_triggered = False
+                        else:
+                            c.remaining_sec = 0.0
 
         # 4. Actualizar contactos asociados a bobinas, relés térmicos y temporizadores
         tripped_thermals = {
