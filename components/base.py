@@ -2,6 +2,14 @@ from PyQt6.QtWidgets import QGraphicsItem, QGraphicsObject
 from PyQt6.QtCore import Qt, QRectF, QPointF
 from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont
 
+def _px_font(pt: int, bold: bool = False) -> QFont:
+    f = QFont("SansSerif")
+    f.setPixelSize(max(1, round(pt * 96 / 72)))
+    if bold:
+        f.setWeight(QFont.Weight.Bold)
+    return f
+
+
 class Terminal:
     def __init__(self, parent_comp, name: str, rel_x: float, rel_y: float):
         self.parent = parent_comp
@@ -75,7 +83,7 @@ class Wire(QGraphicsItem):
             else:
                 tx = max(self.p1.x(), self.p2.x()) - 14.0
                 ty = mid_y - 6.0
-            painter.setFont(QFont("SansSerif", 8, QFont.Weight.Bold))
+            painter.setFont(_px_font(8, True))
             painter.setPen(QPen(QColor("#111111"), 1.2))
             painter.drawText(QPointF(tx, ty), lbl)
 
@@ -128,7 +136,7 @@ class ElectricalComponent(QGraphicsObject):
         return super().itemChange(change, value)
 
     def draw_terminals_and_label(self, painter: QPainter, label_offset=QPointF(-42, 5)):
-        painter.setFont(QFont("SansSerif", 7))
+        painter.setFont(_px_font(7, False))
         for t in self.terminals:
             painter.setPen(QPen(QColor("#CC0000"), 1.2))
             painter.setBrush(QBrush(QColor("#FF3333")))
@@ -136,7 +144,7 @@ class ElectricalComponent(QGraphicsObject):
             painter.setPen(QPen(QColor("#555555"), 1.0))
             painter.drawText(QPointF(t.rel_pos.x() + 4, t.rel_pos.y() - 3), t.name)
 
-        painter.setFont(QFont("SansSerif", 9, QFont.Weight.Bold))
+        painter.setFont(_px_font(9, True))
         painter.setPen(QPen(QColor("#002266"), 1.2))
         painter.drawText(label_offset, self.label)
 

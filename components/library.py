@@ -1,6 +1,14 @@
 import re
 from PyQt6.QtCore import Qt, QRectF, QPointF
 from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont, QPolygonF
+
+def _px_font(pt: int, bold: bool = False) -> QFont:
+    f = QFont("SansSerif")
+    f.setPixelSize(max(1, round(pt * 96 / 72)))
+    if bold:
+        f.setWeight(QFont.Weight.Bold)
+    return f
+
 from PyQt6.QtWidgets import QInputDialog, QMessageBox
 from components.base import ElectricalComponent
 
@@ -22,7 +30,7 @@ class PowerSupply1P(ElectricalComponent):
         painter.setPen(QPen(QColor("#0055CC"), 2.0))
         painter.drawLine(10, -15, 10, 20)
         painter.drawEllipse(QPointF(10, -18), 3, 3)
-        painter.setFont(QFont("SansSerif", 8, QFont.Weight.Bold))
+        painter.setFont(_px_font(8, True))
         painter.setPen(QPen(QColor("#111111"), 1.2))
         painter.drawText(QPointF(-14, -25), "L")
         painter.drawText(QPointF(6, -25), "N")
@@ -42,7 +50,7 @@ class PowerSupply3P(ElectricalComponent):
             painter.setPen(QPen(QColor("#8B4513"), 2.0))
             painter.drawLine(x, -15, x, 20)
             painter.drawEllipse(QPointF(x, -18), 3, 3)
-            painter.setFont(QFont("SansSerif", 8, QFont.Weight.Bold))
+            painter.setFont(_px_font(8, True))
             painter.setPen(QPen(QColor("#111111"), 1.2))
             painter.drawText(QPointF(x - 7, -25), name)
         self.draw_terminals_and_label(painter, QPointF(-58, 0))
@@ -69,7 +77,7 @@ class PowerSupply3PN(ElectricalComponent):
             painter.setPen(QPen(QColor(col), 2.0))
             painter.drawLine(x, -15, x, 20)
             painter.drawEllipse(QPointF(x, -18), 3, 3)
-            painter.setFont(QFont("SansSerif", 7, QFont.Weight.Bold))
+            painter.setFont(_px_font(7, True))
             painter.setPen(QPen(QColor("#111111"), 1.2))
             painter.drawText(QPointF(x - 7, -25), name)
         self.draw_terminals_and_label(painter, QPointF(-70, 0))
@@ -146,7 +154,7 @@ class Breaker1P(ElectricalComponent):
         painter.drawLine(-22, -6, -19, -6)
         painter.drawLine(-19, -6, -19, -9)
         painter.drawLine(-19, -9, -16, -9)
-        painter.setFont(QFont("SansSerif", 6, QFont.Weight.Bold))
+        painter.setFont(_px_font(6, True))
         painter.drawText(QPointF(-24, 9), "I>")
         self.draw_terminals_and_label(painter, QPointF(-48, 5))
 
@@ -194,7 +202,7 @@ class Breaker3P(ElectricalComponent):
         painter.drawLine(-40, -6, -37, -6)
         painter.drawLine(-37, -6, -37, -9)
         painter.drawLine(-37, -9, -34, -9)
-        painter.setFont(QFont("SansSerif", 6, QFont.Weight.Bold))
+        painter.setFont(_px_font(6, True))
         painter.drawText(QPointF(-42, 9), "I>")
         self.draw_terminals_and_label(painter, QPointF(-68, 5))
 
@@ -306,7 +314,7 @@ class Motor3P(ElectricalComponent):
         painter.drawLine(24, 5, 30, 5)
         painter.setBrush(QBrush(QColor("#B9F6CA") if running else QColor("#FFFFFF")))
         painter.drawEllipse(QPointF(0, 5), 24, 24)
-        painter.setFont(QFont("SansSerif", 10, QFont.Weight.Bold))
+        painter.setFont(_px_font(10, True))
         painter.drawText(QRectF(-20, -12, 40, 20), Qt.AlignmentFlag.AlignCenter, "M")
         painter.drawText(QRectF(-20, 4, 40, 20), Qt.AlignmentFlag.AlignCenter, "3~")
         self.draw_terminals_and_label(painter, QPointF(-54, 10))
@@ -333,7 +341,7 @@ class Motor3P_YD(ElectricalComponent):
             painter.drawLine(x, 15, x, 30)
         painter.setBrush(QBrush(QColor("#B9F6CA") if running else QColor("#FFFFFF")))
         painter.drawEllipse(QPointF(0, 0), 22, 22)
-        painter.setFont(QFont("SansSerif", 9, QFont.Weight.Bold))
+        painter.setFont(_px_font(9, True))
         painter.drawText(QRectF(-20, -14, 40, 18), Qt.AlignmentFlag.AlignCenter, "M")
         painter.drawText(QRectF(-20, 0, 40, 18), Qt.AlignmentFlag.AlignCenter, "3~")
         self.draw_terminals_and_label(painter, QPointF(-54, 5))
@@ -730,7 +738,7 @@ class TimerCoilTON(ContactorCoil):
         painter.drawLine(-6, -12, -6, 12)
         painter.drawLine(-16, -12, -6, 12)
         painter.drawLine(-6, -12, -16, 12)
-        painter.setFont(QFont("SansSerif", 7, QFont.Weight.Bold))
+        painter.setFont(_px_font(7, True))
         painter.setPen(QPen(QColor("#0044AA"), 1.2))
         txt = f"{self.remaining_sec:.1f}s" if self.is_simulating else f"TON {self.delay_sec:.1f}s"
         painter.drawText(QPointF(20, 4), txt)
@@ -746,7 +754,7 @@ class TimerCoilTOF(ContactorCoil):
         super().paint(painter, option, widget)
         painter.setBrush(QBrush(QColor("#222222")))
         painter.drawRect(-16, -12, 10, 24)
-        painter.setFont(QFont("SansSerif", 7, QFont.Weight.Bold))
+        painter.setFont(_px_font(7, True))
         painter.setPen(QPen(QColor("#0044AA"), 1.2))
         txt = f"{self.remaining_sec:.1f}s" if self.is_simulating else f"TOF {self.delay_sec:.1f}s"
         painter.drawText(QPointF(20, 4), txt)
@@ -857,9 +865,9 @@ class CamSwitchI0D(ElectricalComponent):
         for x in (-20, 0, 20):
             painter.drawLine(x, -30, x, -22)
             painter.drawLine(x, 22, x, 30)
-        painter.setFont(QFont("SansSerif", 7, QFont.Weight.Bold))
+        painter.setFont(_px_font(7, True))
         painter.drawText(QRectF(-28, -20, 56, 14), Qt.AlignmentFlag.AlignCenter, "I - 0 - D")
-        painter.setFont(QFont("SansSerif", 11, QFont.Weight.Bold))
+        painter.setFont(_px_font(11, True))
         painter.setPen(QPen(QColor("#D32F2F" if self.pos_idx else "#111111"), 1.5))
         painter.drawText(QRectF(-28, -4, 56, 22), Qt.AlignmentFlag.AlignCenter, pos_txt)
         self.draw_terminals_and_label(painter, QPointF(-58, 4))
@@ -903,9 +911,9 @@ class CamSwitch0YD(ElectricalComponent):
             painter.drawLine(x, -30, x, -22)
         for x in (-50, -30, -10, 10, 30, 50):
             painter.drawLine(x, 22, x, 30)
-        painter.setFont(QFont("SansSerif", 7, QFont.Weight.Bold))
+        painter.setFont(_px_font(7, True))
         painter.drawText(QRectF(-56, -20, 112, 14), Qt.AlignmentFlag.AlignCenter, "0 - Y - Δ")
-        painter.setFont(QFont("SansSerif", 11, QFont.Weight.Bold))
+        painter.setFont(_px_font(11, True))
         painter.setPen(QPen(QColor("#2E7D32" if self.pos_idx else "#111111"), 1.5))
         painter.drawText(QRectF(-56, -4, 112, 22), Qt.AlignmentFlag.AlignCenter, pos_txt)
         self.draw_terminals_and_label(painter, QPointF(-86, 4))

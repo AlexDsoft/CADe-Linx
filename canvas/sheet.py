@@ -7,6 +7,14 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QRectF, QPointF
 from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont, QKeySequence
 
+def _px_font(pt: int, bold: bool = False) -> QFont:
+    f = QFont("SansSerif")
+    f.setPixelSize(max(1, round(pt * 96 / 72)))
+    if bold:
+        f.setWeight(QFont.Weight.Bold)
+    return f
+
+
 from components.base import ElectricalComponent, Wire
 from components.library import get_next_available_label, AUTO_NUMBER_CLASSES
 from engine.storage import serialize_scene_to_dict, restore_scene_from_dict, COMP_CLASSES
@@ -95,11 +103,11 @@ class SchematicScene(QGraphicsScene):
         painter.drawLine(tb_x, tb_y + 54, tb_x + tb_w, tb_y + 54)
         painter.drawLine(tb_x + 380, tb_y + 28, tb_x + 380, tb_y + tb_h)
 
-        painter.setFont(QFont("SansSerif", 9, QFont.Weight.Bold))
+        painter.setFont(_px_font(9, True))
         painter.setPen(QPen(QColor("#002266"), 1.2))
         painter.drawText(tb_x + 12, tb_y + 19, f"PROYECTO: {self.meta_project}")
 
-        painter.setFont(QFont("SansSerif", 8))
+        painter.setFont(_px_font(8, False))
         painter.setPen(QPen(QColor("#222222"), 1.0))
         painter.drawText(tb_x + 12, tb_y + 46, f"AUTOR: {self.meta_author}")
         painter.drawText(tb_x + 390, tb_y + 46, "NORMA: UNE-EN 60617")
