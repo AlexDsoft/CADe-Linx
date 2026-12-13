@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import (
     QDialog, QTextBrowser, QSizePolicy
 )
 from PyQt6.QtGui import QAction, QPainter, QImage, QPageLayout, QPageSize, QPdfWriter, QKeySequence, QIcon, QPixmap, QPen, QColor
-from PyQt6.QtCore import Qt, QTimer, QRectF, QMarginsF, QSize
+from PyQt6.QtCore import Qt, QTimer, QRectF, QMarginsF, QSize, QPointF
 
 from canvas.sheet import SchematicScene, SchematicView
 from engine.simulator import CircuitSimulator
@@ -37,25 +37,25 @@ class MainWindow(QMainWindow):
         self.sim_timer.timeout.connect(self.run_simulation_step)
 
         self.families = {
-            "⚡ Alimentación": [
+            "Alimentación": [
                 ("Alim. 1P (L+N)", PowerSupply1P),
                 ("Alim. 3P (L1-L3)", PowerSupply3P),
                 ("Alim. 3P+N+PE", PowerSupply3PN),
                 ("Toma Tierra (PE)", GroundPE),
                 ("Borne Numerado (X)", TerminalBlock),
             ],
-            "🛡️ Fusibles y Disyuntores": [
+            "Fusibles y Disyuntores": [
                 ("Fusible 1P (F)", Fuse1P),
                 ("Disyuntor 1P (Q)", Breaker1P),
                 ("Disyuntor 3P (Q)", Breaker3P),
             ],
-            "🧲 Contactores y Motores": [
+            "Contactores y Motores": [
                 ("Contactor 3P (KM)", Contactor3P),
                 ("Relé Térmico (F1)", ThermalRelay3P),
                 ("Motor 3P (M)", Motor3P),
                 ("Motor 6 Bornes Y/Δ", Motor3P_YD),
             ],
-            "🔘 Pulsadores (Maniobra)": [
+            "Pulsadores (Maniobra)": [
                 ("Pulsador NA (S)", PushButtonNO),
                 ("Pulsador NC (S)", PushButtonNC),
                 ("Paro Emergencia", EmergencyStopNC),
@@ -64,7 +64,7 @@ class MainWindow(QMainWindow):
                 ("Conmutador Levas I-0-D", CamSwitchI0D),
                 ("Conmutador Estrella-Triángulo (0-Y-Δ)", CamSwitch0YD),
             ],
-            "🔗 Contactos Auxiliares": [
+            "Contactos Auxiliares": [
                 ("Auxiliar NA (13-14)", AuxContactNO),
                 ("Auxiliar NC (21-22)", AuxContactNC),
                 ("Térmico NA (97-98)", AuxThermalNO),
@@ -74,13 +74,13 @@ class MainWindow(QMainWindow):
                 ("Temp. TOF NA (57-58)", TimerContactTOF_NO),
                 ("Temp. TOF NC (67-68)", TimerContactTOF_NC),
             ],
-            "💡 Bobinas y Pilotos": [
+            "Bobinas y Pilotos": [
                 ("Bobina Contactor (KM)", ContactorCoil),
                 ("Temporizador TON (-KT)", TimerCoilTON),
                 ("Temporizador TOF (-KT)", TimerCoilTOF),
                 ("Piloto Luminoso (H)", PilotLamp),
             ],
-            "〰️ Cables": [
+            "Cables": [
                 ("➕ Cable Fase (L)", "WIRE_PHASE"),
                 ("➕ Cable Neutro (N)", "WIRE_NEUTRAL"),
                 ("➕ Cable Protección / Tierra (PE)", "WIRE_PE"),
@@ -93,27 +93,150 @@ class MainWindow(QMainWindow):
         self._build_central_layout()
         self._build_statusbar()
 
+    def _make_ui_icon(self, kind: str) -> QIcon:
+        pm = QPixmap(20, 20)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        if kind == "new":
+            p.setPen(QPen(QColor("#1565C0"), 1.6))
+            p.setBrush(QColor("#E3F2FD"))
+            p.drawRoundedRect(4, 2, 12, 16, 2, 2)
+            p.drawLine(7, 7, 13, 7)
+            p.drawLine(7, 11, 13, 11)
+        elif kind == "select":
+            p.setPen(QPen(QColor("#1E293B"), 1.5))
+            p.setBrush(QColor("#38BDF8"))
+            p.drawPolygon([QPointF(4, 3), QPointF(4, 15), QPointF(8, 12), QPointF(11, 17), QPointF(13, 16), QPointF(10, 11), QPointF(15, 11)])
+        elif kind == "open":
+            p.setPen(QPen(QColor("#B45309"), 1.5))
+            p.setBrush(QColor("#FBBF24"))
+            p.drawPolygon([QPointF(2, 6), QPointF(2, 16), QPointF(18, 16), QPointF(18, 7), QPointF(10, 7), QPointF(8, 5), QPointF(2, 5)])
+        elif kind == "save":
+            p.setPen(QPen(QColor("#1E3A8A"), 1.5))
+            p.setBrush(QColor("#2563EB"))
+            p.drawRoundedRect(3, 3, 14, 14, 2, 2)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawRect(6, 3, 8, 5)
+            p.drawRect(5, 11, 10, 6)
+        elif kind == "export":
+            p.setPen(QPen(QColor("#0F766E"), 1.6))
+            p.setBrush(QColor("#CCFBF1"))
+            p.drawRoundedRect(3, 4, 14, 12, 2, 2)
+            p.setPen(QPen(QColor("#DC2626"), 1.8))
+            p.drawLine(10, 13, 10, 6)
+            p.drawLine(7, 9, 10, 6)
+            p.drawLine(13, 9, 10, 6)
+        elif kind in ("zoom_in", "zoom_out"):
+            p.setPen(QPen(QColor("#1D4ED8"), 1.8))
+            p.setBrush(QColor("#DBEAFE"))
+            p.drawEllipse(3, 3, 10, 10)
+            p.drawLine(11, 11, 17, 17)
+            p.setPen(QPen(QColor("#1E3A8A"), 1.8))
+            p.drawLine(6, 8, 10, 8)
+            if kind == "zoom_in":
+                p.drawLine(8, 6, 8, 10)
+        elif kind == "fit":
+            p.setPen(QPen(QColor("#1565C0"), 1.8))
+            p.drawLine(3, 7, 3, 3); p.drawLine(3, 3, 7, 3)
+            p.drawLine(13, 3, 17, 3); p.drawLine(17, 3, 17, 7)
+            p.drawLine(3, 13, 3, 17); p.drawLine(3, 17, 7, 17)
+            p.drawLine(13, 17, 17, 17); p.drawLine(17, 17, 17, 13)
+            p.setBrush(QColor("#60A5FA"))
+            p.drawRect(6, 6, 8, 8)
+        elif kind == "guides":
+            p.setPen(QPen(QColor("#0284C7"), 1.8, Qt.PenStyle.DashLine))
+            p.drawLine(10, 2, 10, 18)
+            p.drawLine(2, 10, 18, 10)
+            p.setPen(QPen(QColor("#DC2626"), 2.0))
+            p.drawEllipse(8, 8, 4, 4)
+        elif kind in ("undo", "redo"):
+            p.setPen(QPen(QColor("#2563EB"), 2.0))
+            if kind == "undo":
+                p.drawArc(5, 6, 11, 10, 0, 180 * 16)
+                p.drawLine(5, 11, 2, 8); p.drawLine(5, 11, 8, 8)
+            else:
+                p.drawArc(4, 6, 11, 10, 0, 180 * 16)
+                p.drawLine(15, 11, 12, 8); p.drawLine(15, 11, 18, 8)
+        elif kind == "copy":
+            p.setPen(QPen(QColor("#475569"), 1.5))
+            p.setBrush(QColor("#E2E8F0"))
+            p.drawRect(4, 3, 9, 11)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawRect(7, 6, 9, 11)
+        elif kind == "paste":
+            p.setPen(QPen(QColor("#92400E"), 1.5))
+            p.setBrush(QColor("#FDE68A"))
+            p.drawRoundedRect(4, 4, 12, 13, 2, 2)
+            p.setBrush(QColor("#94A3B8"))
+            p.drawRect(7, 2, 6, 3)
+        elif kind == "help":
+            p.setPen(QPen(QColor("#1D4ED8"), 1.6))
+            p.setBrush(QColor("#2563EB"))
+            p.drawEllipse(2, 2, 16, 16)
+            p.setPen(QPen(QColor("#FFFFFF"), 2.0))
+            p.drawArc(7, 5, 6, 5, 0, 210 * 16)
+            p.drawLine(10, 10, 10, 12)
+            p.drawPoint(10, 15)
+        elif kind == "power":
+            p.setPen(QPen(QColor("#D97706"), 1.3))
+            p.setBrush(QColor("#FACC15"))
+            p.drawPolygon([QPointF(11, 2), QPointF(5, 11), QPointF(10, 11), QPointF(8, 18), QPointF(15, 9), QPointF(10, 9)])
+        elif kind == "protection":
+            p.setPen(QPen(QColor("#1E40AF"), 1.5))
+            p.setBrush(QColor("#3B82F6"))
+            p.drawPolygon([QPointF(10, 2), QPointF(17, 5), QPointF(16, 12), QPointF(10, 18), QPointF(4, 12), QPointF(3, 5)])
+        elif kind == "motors":
+            p.setPen(QPen(QColor("#991B1B"), 1.5))
+            p.setBrush(QColor("#EF4444"))
+            p.drawEllipse(3, 3, 14, 14)
+            p.setPen(QPen(QColor("#FFFFFF"), 1.6))
+            p.drawLine(6, 13, 6, 7); p.drawLine(6, 7, 10, 11); p.drawLine(10, 11, 14, 7); p.drawLine(14, 7, 14, 13)
+        elif kind == "buttons":
+            p.setPen(QPen(QColor("#15803D"), 1.5))
+            p.setBrush(QColor("#22C55E"))
+            p.drawEllipse(4, 4, 12, 12)
+        elif kind == "contacts":
+            p.setPen(QPen(QColor("#0369A1"), 2.0))
+            p.drawLine(3, 10, 8, 10)
+            p.drawLine(8, 10, 14, 5)
+            p.drawLine(13, 10, 17, 10)
+        elif kind == "coils":
+            p.setPen(QPen(QColor("#B45309"), 1.5))
+            p.setBrush(QColor("#FDE047"))
+            p.drawEllipse(5, 3, 10, 10)
+            p.setBrush(QColor("#64748B"))
+            p.drawRect(7, 13, 6, 4)
+        elif kind == "cables":
+            p.setPen(QPen(QColor("#B91C1C"), 2.0)); p.drawLine(2, 5, 18, 5)
+            p.setPen(QPen(QColor("#1D4ED8"), 2.0)); p.drawLine(2, 10, 18, 10)
+            p.setPen(QPen(QColor("#15803D"), 2.0)); p.drawLine(2, 15, 18, 15)
+
+        p.end()
+        return QIcon(pm)
+
     def _build_menus(self):
         menubar = self.menuBar()
 
         file_menu = menubar.addMenu("&Archivo")
-        act_new = QAction("📄 Nuevo proyecto", self)
+        act_new = QAction(self._make_ui_icon("new"), "Nuevo proyecto", self)
         act_new.setShortcut(QKeySequence.StandardKey.New)
         act_new.triggered.connect(self.new_project)
         file_menu.addAction(act_new)
 
-        act_open = QAction("📂 Abrir (.cade)...", self)
+        act_open = QAction(self._make_ui_icon("open"), "Abrir (.cade)...", self)
         act_open.setShortcut(QKeySequence.StandardKey.Open)
         act_open.triggered.connect(self.open_project)
         file_menu.addAction(act_open)
 
-        act_save = QAction("💾 Guardar (.cade)...", self)
+        act_save = QAction(self._make_ui_icon("save"), "Guardar (.cade)...", self)
         act_save.setShortcut(QKeySequence.StandardKey.Save)
         act_save.triggered.connect(self.save_project)
         file_menu.addAction(act_save)
 
         file_menu.addSeparator()
-        act_export = QAction("🖼️ Exportar a PNG / JPG / PDF...", self)
+        act_export = QAction(self._make_ui_icon("export"), "Exportar a PNG / JPG / PDF...", self)
         act_export.triggered.connect(self.export_sheet)
         file_menu.addAction(act_export)
 
@@ -124,33 +247,33 @@ class MainWindow(QMainWindow):
         file_menu.addAction(act_exit)
 
         edit_menu = menubar.addMenu("&Edición")
-        self.act_undo = QAction("↩ Deshacer", self)
+        self.act_undo = QAction(self._make_ui_icon("undo"), "Deshacer", self)
         self.act_undo.setShortcut(QKeySequence.StandardKey.Undo)
         self.act_undo.triggered.connect(self.view.undo)
         edit_menu.addAction(self.act_undo)
 
-        self.act_redo = QAction("↪ Rehacer", self)
+        self.act_redo = QAction(self._make_ui_icon("redo"), "Rehacer", self)
         self.act_redo.setShortcut(QKeySequence.StandardKey.Redo)
         self.act_redo.triggered.connect(self.view.redo)
         edit_menu.addAction(self.act_redo)
 
         edit_menu.addSeparator()
-        self.act_copy = QAction("📋 Copiar", self)
+        self.act_copy = QAction(self._make_ui_icon("copy"), "Copiar", self)
         self.act_copy.setShortcut(QKeySequence.StandardKey.Copy)
         self.act_copy.triggered.connect(self.view.copy_selected)
         edit_menu.addAction(self.act_copy)
 
-        self.act_paste = QAction("📌 Pegar", self)
+        self.act_paste = QAction(self._make_ui_icon("paste"), "Pegar", self)
         self.act_paste.setShortcut(QKeySequence.StandardKey.Paste)
         self.act_paste.triggered.connect(self.view.paste_clipboard)
         edit_menu.addAction(self.act_paste)
 
         view_menu = menubar.addMenu("&Ver")
-        act_zi = QAction("🔍+ Acercar", self)
+        act_zi = QAction(self._make_ui_icon("zoom_in"), "Acercar", self)
         act_zi.triggered.connect(lambda: self.view.scale(1.2, 1.2))
         view_menu.addAction(act_zi)
 
-        act_zo = QAction("🔍- Alejar", self)
+        act_zo = QAction(self._make_ui_icon("zoom_out"), "Alejar", self)
         act_zo.triggered.connect(lambda: self.view.scale(1 / 1.2, 1 / 1.2))
         view_menu.addAction(act_zo)
 
@@ -158,12 +281,12 @@ class MainWindow(QMainWindow):
         act_zr.triggered.connect(self.view.resetTransform)
         view_menu.addAction(act_zr)
 
-        act_fit = QAction("📐 Adaptar Hoja y Encuadrar", self)
+        act_fit = QAction(self._make_ui_icon("fit"), "Adaptar Hoja y Encuadrar", self)
         act_fit.triggered.connect(self.view.fit_and_adapt_sheet)
         view_menu.addAction(act_fit)
 
         help_menu = menubar.addMenu("A&yuda")
-        self.act_help = QAction("❓ Manual de Uso y Acerca de CADe Linx", self)
+        self.act_help = QAction(self._make_ui_icon("help"), "Manual de Uso y Acerca de CADe Linx", self)
         self.act_help.setShortcut("F1")
         self.act_help.triggered.connect(self.show_help_dialog)
         help_menu.addAction(self.act_help)
@@ -171,6 +294,7 @@ class MainWindow(QMainWindow):
     def _build_top_toolbar(self):
         tb = QToolBar("Barra Principal", self)
         tb.setMovable(False)
+        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         tb.setStyleSheet("""
             QToolBar { background: #F4F5F7; border-bottom: 1px solid #CCCCCC; spacing: 2px; padding: 3px; }
             QToolButton { background: #FFFFFF; color: #111111; border: 1px solid #BBBBBB; border-radius: 4px; padding: 3px 5px; font-size: 11px; font-weight: bold; }
@@ -178,33 +302,33 @@ class MainWindow(QMainWindow):
         """)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb)
 
-        act_new = QAction("📄 Nuevo", self)
+        act_new = QAction(self._make_ui_icon("new"), "Nuevo", self)
         act_new.triggered.connect(self.new_project)
         tb.addAction(act_new)
 
-        act_ptr = QAction("↖ Seleccionar (Esc)", self)
+        act_ptr = QAction(self._make_ui_icon("select"), "Seleccionar (Esc)", self)
         act_ptr.triggered.connect(self.reset_tool_selection)
         tb.addAction(act_ptr)
 
-        act_open = QAction("📂 Abrir", self)
+        act_open = QAction(self._make_ui_icon("open"), "Abrir", self)
         act_open.triggered.connect(self.open_project)
         tb.addAction(act_open)
 
-        act_save = QAction("💾 Guardar", self)
+        act_save = QAction(self._make_ui_icon("save"), "Guardar", self)
         act_save.triggered.connect(self.save_project)
         tb.addAction(act_save)
 
-        act_exp = QAction("🖼️ Exportar", self)
+        act_exp = QAction(self._make_ui_icon("export"), "Exportar", self)
         act_exp.triggered.connect(self.export_sheet)
         tb.addAction(act_exp)
 
         tb.addSeparator()
 
-        act_zi = QAction("🔍+", self)
+        act_zi = QAction(self._make_ui_icon("zoom_in"), "Zoom +", self)
         act_zi.triggered.connect(lambda: self.view.scale(1.2, 1.2))
         tb.addAction(act_zi)
 
-        act_zo = QAction("🔍-", self)
+        act_zo = QAction(self._make_ui_icon("zoom_out"), "Zoom -", self)
         act_zo.triggered.connect(lambda: self.view.scale(1 / 1.2, 1 / 1.2))
         tb.addAction(act_zo)
 
@@ -212,7 +336,7 @@ class MainWindow(QMainWindow):
         act_zr.triggered.connect(self.view.resetTransform)
         tb.addAction(act_zr)
 
-        act_fit = QAction("📐 Adaptar", self)
+        act_fit = QAction(self._make_ui_icon("fit"), "Adaptar", self)
         act_fit.setToolTip("Ajusta el tamaño del lienzo a los elementos dibujados y encuadra la vista")
         act_fit.triggered.connect(self.view.fit_and_adapt_sheet)
         tb.addAction(act_fit)
@@ -231,9 +355,16 @@ class MainWindow(QMainWindow):
 
         tb.addSeparator()
 
-        self.chk_guides = QCheckBox("📐 Guía H/V")
+        self.chk_guides = QPushButton("Guía H/V")
+        self.chk_guides.setIcon(self._make_ui_icon("guides"))
+        self.chk_guides.setCheckable(True)
         self.chk_guides.setChecked(True)
-        self.chk_guides.setStyleSheet("QCheckBox { color: #111111; font-weight: bold; margin-left: 2px; padding: 2px; }")
+        self.chk_guides.setToolTip("Activar o desactivar las líneas guía de alineación horizontal y vertical")
+        self.chk_guides.setStyleSheet("""
+            QPushButton { background: #F1F5F9; color: #475569; font-weight: bold; border: 1px solid #94A3B8; border-radius: 4px; padding: 4px 8px; }
+            QPushButton:checked { background: #DBEAFE; color: #0D47A1; border: 2px solid #1565C0; }
+            QPushButton:hover { background: #E0F2FE; }
+        """)
         self.chk_guides.toggled.connect(self._toggle_guides)
         tb.addWidget(self.chk_guides)
 
@@ -245,7 +376,7 @@ class MainWindow(QMainWindow):
         tb.addAction(self.act_paste)
         tb.addSeparator()
 
-        act_help_btn = QAction("❓ Ayuda", self)
+        act_help_btn = QAction(self._make_ui_icon("help"), "Ayuda", self)
         act_help_btn.triggered.connect(self.show_help_dialog)
         tb.addAction(act_help_btn)
 
@@ -269,8 +400,20 @@ class MainWindow(QMainWindow):
         self.fam_group = QButtonGroup(self)
         self.fam_group.setExclusive(True)
 
+        fam_icons = {
+            "Alimentación": "power",
+            "Fusibles y Disyuntores": "protection",
+            "Contactores y Motores": "motors",
+            "Pulsadores (Maniobra)": "buttons",
+            "Contactos Auxiliares": "contacts",
+            "Bobinas y Pilotos": "coils",
+            "Cables": "cables",
+        }
         for idx, fam_name in enumerate(self.families.keys()):
             btn = QPushButton(fam_name)
+            if fam_name in fam_icons:
+                btn.setIcon(self._make_ui_icon(fam_icons[fam_name]))
+                btn.setIconSize(QSize(16, 16))
             btn.setCheckable(True)
             btn.setStyleSheet("""
                 QPushButton { background: #FFFFFF; color: #111111; border: 1px solid #B0BEC5; border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: bold; }
@@ -385,7 +528,7 @@ class MainWindow(QMainWindow):
         self.lbl_mode.setStyleSheet("color: #0D47A1; font-weight: bold; padding-left: 6px;")
         sb.addWidget(self.lbl_mode, 1)
 
-        self.lbl_family = QLabel("Familia: ⚡ Alimentación")
+        self.lbl_family = QLabel("Alimentación")
         self.lbl_family.setStyleSheet("color: #333333; padding-right: 12px;")
         sb.addPermanentWidget(self.lbl_family)
 
