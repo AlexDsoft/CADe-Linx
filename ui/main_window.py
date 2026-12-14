@@ -14,7 +14,7 @@ from components.library import (
     PowerSupply1P, PowerSupply3P, PowerSupply3PN, GroundPE,
     Fuse1P, Breaker1P, Breaker3P,
     Contactor3P, ThermalRelay3P, Motor3P, Motor3P_YD,
-    PushButtonNO, PushButtonNC, EmergencyStopNC, LimitSwitchNO, LimitSwitchNC,
+    PushButtonNO, PushButtonNC, EmergencyStopNC, SwitchNO, SwitchNC, LimitSwitchNO, LimitSwitchNC,
     AuxContactNO, AuxContactNC, AuxThermalNO, AuxThermalNC,
     TimerContactTON_NO, TimerContactTON_NC, TimerContactTOF_NO, TimerContactTOF_NC,
     ContactorCoil, TimerCoilTON, TimerCoilTOF, PilotLamp, TerminalBlock, CamSwitchI0D, CamSwitch0YD
@@ -59,6 +59,8 @@ class MainWindow(QMainWindow):
                 ("Pulsador NA (S)", PushButtonNO),
                 ("Pulsador NC (S)", PushButtonNC),
                 ("Paro Emergencia", EmergencyStopNC),
+                ("Interruptor NA (S)", SwitchNO),
+                ("Interruptor NC (S)", SwitchNC),
                 ("Final Carrera NA", LimitSwitchNO),
                 ("Final Carrera NC", LimitSwitchNC),
                 ("Conmutador Levas I-0-D", CamSwitchI0D),

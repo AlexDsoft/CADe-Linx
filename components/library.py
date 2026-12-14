@@ -564,6 +564,70 @@ class LimitSwitchNC(PushButtonNC):
         self.draw_terminals_and_label(painter, QPointF(-48, 5))
 
 
+
+
+def _draw_switch_actuator(painter: QPainter, mid_x: int, active: bool, col: QColor):
+    """Símbolo normalizado UNE-EN 60617 de accionamiento manual mantenido (Interruptor con palanca)."""
+    painter.setPen(QPen(QColor("#333333"), 1.3, Qt.PenStyle.DashLine))
+    painter.drawLine(-16, 0, mid_x, 0)
+    painter.setPen(QPen(col, 2.0))
+    painter.drawLine(-16, -5, -16, 5)
+    lever_y = 6 if active else -6
+    painter.drawLine(-16, 0, -23, lever_y)
+    painter.setBrush(QBrush(col))
+    painter.drawEllipse(QPointF(-23, lever_y), 2.0, 2.0)
+
+
+class SwitchNO(PushButtonNO):
+    def __init__(self, label: str = "S1"):
+        super().__init__(label)
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            self.active_state = not self.active_state
+            self._sync_same_label()
+            self.update()
+            return
+        super(PushButtonNO, self).mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self.is_simulating:
+            return
+        super(PushButtonNO, self).mouseReleaseEvent(event)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#009900") if self.active_state else QColor("#111111")
+        mid_x = _draw_no_contact(painter, self.active_state, col)
+        _draw_switch_actuator(painter, mid_x, self.active_state, col)
+        self.draw_terminals_and_label(painter, QPointF(-48, 5))
+
+
+class SwitchNC(PushButtonNC):
+    def __init__(self, label: str = "S0"):
+        super().__init__(label)
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            self.active_state = not self.active_state
+            self._sync_same_label()
+            self.update()
+            return
+        super(PushButtonNC, self).mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self.is_simulating:
+            return
+        super(PushButtonNC, self).mouseReleaseEvent(event)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#CC0000") if self.active_state else QColor("#111111")
+        mid_x = _draw_nc_contact(painter, self.active_state, col)
+        _draw_switch_actuator(painter, mid_x, self.active_state, col)
+        self.draw_terminals_and_label(painter, QPointF(-48, 5))
+
+
 # ==========================================
 # 5. CONTACTOS AUXILIARES (MANIOBRA, TÉRMICOS Y TEMPORIZADOS UNE-EN 60617-07)
 # ==========================================
@@ -921,7 +985,7 @@ class CamSwitch0YD(ElectricalComponent):
 AUTO_NUMBER_CLASSES = (CamSwitchI0D, CamSwitch0YD, TerminalBlock, TerminalBlock, 
     Fuse1P, Breaker1P, Breaker3P, Contactor3P, ThermalRelay3P,
     Motor3P, Motor3P_YD, PushButtonNO, PushButtonNC, EmergencyStopNC,
-    LimitSwitchNO, LimitSwitchNC, ContactorCoil, TimerCoilTON, TimerCoilTOF, PilotLamp
+    SwitchNO, SwitchNC, LimitSwitchNO, LimitSwitchNC, ContactorCoil, TimerCoilTON, TimerCoilTOF, PilotLamp
 )
 
 
