@@ -4,37 +4,32 @@ on:
   push:
     branches: [ "main" ]
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
 
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - name: 📥 Clonar repositorio
+      - name: Clonar repositorio
         uses: actions/checkout@v4
-
-      - name: 🐍 Configurar Python
+      - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
-          cache: 'pip'
-
-      - name: 📦 Instalar dependencias y PyInstaller
+          python-version: "3.10"
+          cache: "pip"
+      - name: Instalar dependencias y PyInstaller
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller pillow
-
-      - name: 🎨 Generar icono .ico para Windows
+      - name: Generar icono .ico para Windows
         run: |
           python -c "from PIL import Image, ImageDraw; img = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle([0, 0, 255, 255], radius=48, fill='#1565C0'); d.polygon([(148,32),(64,144),(124,144),(108,224),(192,112),(132,112)], fill='#FFD600'); img.save('icon.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
-
-      - name: 🔨 Compilar ejecutable para Windows (.exe)
+      - name: Compilar ejecutable para Windows (.exe)
         run: |
           pyinstaller --noconfirm --onefile --windowed --icon=icon.ico --add-data "icon.svg;." --name "CADe_Linx_Win" main.py
-
-      - name: 📤 Subir artefacto Windows
+      - name: Subir artefacto Windows
         uses: actions/upload-artifact@v4
         with:
           name: windows-exe
@@ -43,42 +38,75 @@ jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - name: 📥 Clonar repositorio
+      - name: Clonar repositorio
         uses: actions/checkout@v4
-
-      - name: 📦 Construir paquete instalador (.deb)
+      - name: Construir paquete instalador (.deb)
         run: |
           chmod +x build_deb.sh
           ./build_deb.sh 1.0.${{ github.run_number }}
-
-      - name: 📤 Subir artefacto Linux (.deb)
+      - name: Subir artefacto Linux (.deb)
         uses: actions/upload-artifact@v4
         with:
           name: linux-deb
           path: dist/*.deb
 
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Instalar dependencias y PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller pillow
+      - name: Generar icono .icns para macOS
+        run: |
+          python -c "from PIL import Image, ImageDraw; img = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle([0, 0, 1023, 1023], radius=192, fill='#1565C0'); d.polygon([(592,128),(256,576),(496,576),(432,896),(768,448),(528,448)], fill='#FFD600'); img.save('icon_1024.png')"
+          mkdir -p icon.iconset
+          for sz in 16 32 128 256 512; do sips -z $sz $sz icon_1024.png --out icon.iconset/icon_${sz}x${sz}.png; dbl=$((sz * 2)); sips -z $dbl $dbl icon_1024.png --out icon.iconset/icon_${sz}x${sz}@2x.png; done
+          iconutil -c icns icon.iconset -o icon.icns
+      - name: Compilar aplicacion e instalador macOS (.dmg)
+        run: |
+          pyinstaller --noconfirm --windowed --icon=icon.icns --add-data "icon.svg:." --name "CADe Linx" main.py
+          mkdir -p dmg_root
+          cp -R "dist/CADe Linx.app" dmg_root/
+          ln -s /Applications dmg_root/Applications
+          hdiutil create -volname "CADe Linx" -srcfolder dmg_root -ov -format UDZO "dist/CADe_Linx_Mac.dmg"
+      - name: Subir artefacto macOS (.dmg)
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: dist/CADe_Linx_Mac.dmg
+
   publish-release:
-    needs: [build-windows, build-linux]
+    needs: [build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: 📥 Descargar compilaciones
+      - name: Descargar compilaciones
         uses: actions/download-artifact@v4
         with:
           path: artifacts
-
-      - name: 🚀 Publicar Release Automática en GitHub
+      - name: Publicar Release Automatica en GitHub
         uses: softprops/action-gh-release@v2
         with:
           files: |
             artifacts/windows-exe/CADe_Linx_Win.exe
             artifacts/linux-deb/*.deb
+            artifacts/macos-dmg/CADe_Linx_Mac.dmg
           tag_name: v1.0.${{ github.run_number }}
-          name: "CADe Linx v1.0.${{ github.run_number }} (Windows y Linux .deb)"
+          name: "CADe Linx v1.0.${{ github.run_number }} (Windows, Linux .deb y macOS .dmg)"
           body: |
-            Versión de **CADe Linx** compilada automáticamente para Windows y Linux:
+            Version de **CADe Linx** compilada automaticamente para Windows, Linux y macOS:
             - **Windows (portable):** `CADe_Linx_Win.exe`
             - **Debian / Ubuntu / Linux Mint:** `cade-linx_1.0.${{ github.run_number }}_all.deb`
+            - **macOS (Apple Silicon / DMG):** `CADe_Linx_Mac.dmg`
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
