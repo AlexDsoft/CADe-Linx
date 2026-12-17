@@ -2,11 +2,11 @@ from collections import defaultdict
 from components.base import ElectricalComponent, Wire
 from components.library import (
     PowerSupply1P, PowerSupply3P, PowerSupply3PN,
-    Contactor3P, AuxContactNO, AuxContactNC,
-    ThermalRelay3P, AuxThermalNO, AuxThermalNC,
+    Contactor3P, AuxContactNO, AuxContactNC, AuxContactNONC,
+    ThermalRelay3P, AuxThermalNO, AuxThermalNC, AuxThermalNONC,
     ContactorCoil, TimerCoilTON, TimerCoilTOF,
-    TimerContactTON_NO, TimerContactTON_NC,
-    TimerContactTOF_NO, TimerContactTOF_NC,
+    TimerContactTON_NO, TimerContactTON_NC, TimerContactTON_NONC,
+    TimerContactTOF_NO, TimerContactTOF_NC, TimerContactTOF_NONC,
     PilotLamp
 )
 
@@ -38,6 +38,8 @@ class CircuitSimulator:
                 item.energized = False
                 item.potential = None
                 item.update()
+            elif hasattr(item, "is_simulating"):
+                item.is_simulating = False
 
     def step(self, dt_sec: float = 0.1):
         comps = [
@@ -45,6 +47,10 @@ class CircuitSimulator:
             if isinstance(it, ElectricalComponent) and not getattr(it, "_is_ghost", False)
         ]
         wires = [it for it in self.scene.items() if isinstance(it, Wire)]
+
+        for item in self.scene.items():
+            if hasattr(item, "is_simulating") and not isinstance(item, ElectricalComponent):
+                item.is_simulating = True
 
         for c in comps:
             c.is_simulating = True
@@ -55,7 +61,7 @@ class CircuitSimulator:
             w.energized = False
             w.potential = None
 
-        # 1. Construir grafo de conectividad por coordenadas e interconexiones internas
+        # 1. Construir grafo de conectividad
         adj = defaultdict(set)
         coord_to_terms = defaultdict(list)
         coord_to_wires = defaultdict(list)
@@ -76,7 +82,7 @@ class CircuitSimulator:
             coord_to_wires[k1].append(w)
             coord_to_wires[k2].append(w)
 
-        # 2. Propagar potenciales desde las fuentes de alimentación
+        # 2. Propagar potenciales desde fuentes
         sources = []
         for c in comps:
             if isinstance(c, PowerSupply1P):
@@ -107,7 +113,6 @@ class CircuitSimulator:
                     if nxt not in visited:
                         queue.append(nxt)
 
-        # Asignar potenciales a bornes y cables
         priority = ("L1", "L2", "L3", "N", "PE")
         for k, pots in node_potentials.items():
             chosen = next((p for p in priority if p in pots), None)
@@ -141,7 +146,7 @@ class CircuitSimulator:
                         if c.terminals[i].potential is None:
                             c.terminals[i].potential = "Y"
 
-        # 3. Evaluar bobinas, temporizadores y pilotos luminosos (requieren diferencia de potencial ej. L y N o entre fases)
+        # 3. Evaluar bobinas, temporizadores y pilotos
         active_coils = set()
         active_ton = set()
         active_tof = set()
@@ -156,7 +161,6 @@ class CircuitSimulator:
                 )
                 c.energized = has_diff
 
-                # Toda bobina energizada (contactor o temporizador) activa al instante sus contactos auxiliares NO/NC
                 if isinstance(c, (ContactorCoil, TimerCoilTON, TimerCoilTOF)) and c.energized:
                     active_coils.add(c.label.strip().upper())
 
@@ -186,7 +190,7 @@ class CircuitSimulator:
                         else:
                             c.remaining_sec = 0.0
 
-        # 4. Actualizar contactos asociados a bobinas, relés térmicos y temporizadores
+        # 4. Actualizar contactos asociados (incluye dobles NA+NC)
         tripped_thermals = {
             c.label.strip().upper() for c in comps
             if isinstance(c, ThermalRelay3P) and c.active_state
@@ -194,13 +198,13 @@ class CircuitSimulator:
 
         for c in comps:
             lbl = c.label.strip().upper()
-            if isinstance(c, (TimerContactTON_NO, TimerContactTON_NC)):
+            if isinstance(c, (TimerContactTON_NO, TimerContactTON_NC, TimerContactTON_NONC)):
                 c.active_state = (lbl in active_ton)
-            elif isinstance(c, (TimerContactTOF_NO, TimerContactTOF_NC)):
+            elif isinstance(c, (TimerContactTOF_NO, TimerContactTOF_NC, TimerContactTOF_NONC)):
                 c.active_state = (lbl in active_tof)
-            elif isinstance(c, (AuxThermalNO, AuxThermalNC)):
+            elif isinstance(c, (AuxThermalNO, AuxThermalNC, AuxThermalNONC)):
                 c.active_state = (lbl in tripped_thermals)
-            elif isinstance(c, (Contactor3P, AuxContactNO, AuxContactNC)):
+            elif isinstance(c, (Contactor3P, AuxContactNO, AuxContactNC, AuxContactNONC)):
                 c.active_state = (lbl in active_coils)
             c.update()
 

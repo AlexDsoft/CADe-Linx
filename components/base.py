@@ -1,6 +1,10 @@
-from PyQt6.QtWidgets import QGraphicsItem, QGraphicsObject
+from PyQt6.QtWidgets import (
+    QGraphicsItem, QGraphicsObject, QGraphicsTextItem,
+    QStyle, QInputDialog
+)
 from PyQt6.QtCore import Qt, QRectF, QPointF
 from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont
+
 
 def _px_font(pt: int, bold: bool = False) -> QFont:
     f = QFont("SansSerif")
@@ -33,7 +37,7 @@ class Wire(QGraphicsItem):
         self.p1 = QPointF(p1)
         self.p2 = QPointF(p2)
         self.wire_type = wire_type
-        self.label = ""  # Identificación o número del cable
+        self.label = ""
         self.energized = False
         self.potential = None
         self.junction_p1 = False
@@ -48,8 +52,9 @@ class Wire(QGraphicsItem):
 
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self.isSelected():
-            pen = QPen(QColor("#FF8800"), 3.0, Qt.PenStyle.DashLine)
+        sim_active = bool(self.scene() and any(getattr(v, "is_simulating", False) for v in self.scene().views()))
+        if self.isSelected() and not sim_active:
+            pen = QPen(QColor("#2563EB"), 3.0, Qt.PenStyle.DashLine)
         elif self.energized:
             if self.potential == "N":
                 pen = QPen(QColor("#0088FF"), 3.2)
@@ -63,7 +68,6 @@ class Wire(QGraphicsItem):
         painter.setPen(pen)
         painter.drawLine(self.p1, self.p2)
 
-        # Puntos de empalme (nodos rellenos en derivaciones en T)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(pen.color()))
         if self.junction_p1:
@@ -71,7 +75,6 @@ class Wire(QGraphicsItem):
         if self.junction_p2:
             painter.drawEllipse(self.p2, 3.5, 3.5)
 
-        # Numeración del cable según criterio europeo: a la derecha, sin caja y mayor que contactos (7pt)
         lbl = getattr(self, "label", "").strip()
         if lbl:
             mid_x = (self.p1.x() + self.p2.x()) / 2.0
@@ -97,6 +100,7 @@ class ElectricalComponent(QGraphicsObject):
         self.energized = False
         self.active_state = False
         self._is_ghost = False
+        self._is_thumbnail = False
         self._last_elastic_pos = QPointF(0, 0)
         self._attached_wires_p1 = []
         self._attached_wires_p2 = []
@@ -111,31 +115,56 @@ class ElectricalComponent(QGraphicsObject):
         self.terminals.append(t)
         return t
 
+    def detach_wire(self, wire):
+        if wire in self._attached_wires_p1:
+            self._attached_wires_p1.remove(wire)
+        if wire in self._attached_wires_p2:
+            self._attached_wires_p2.remove(wire)
+
     def boundingRect(self) -> QRectF:
         return QRectF(-60, -50, 120, 100)
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionChange and self.scene():
             new_pos = value
-            snapped = QPointF(round(new_pos.x() / 10) * 10, round(new_pos.y() / 10) * 10)
-            return snapped
+            return QPointF(round(new_pos.x() / 10) * 10, round(new_pos.y() / 10) * 10)
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged and self.scene():
             old_pos = getattr(self, "_last_elastic_pos", None)
             new_pos = value
-            if old_pos is not None and old_pos != new_pos and not getattr(self, "_is_ghost", False):
+            if (
+                old_pos is not None
+                and old_pos != new_pos
+                and not getattr(self, "_is_ghost", False)
+                and not getattr(self.scene(), "_suppress_elastic", False)
+            ):
                 delta = new_pos - old_pos
+                cur_scene = self.scene()
+                valid_p1 = []
                 for w in getattr(self, "_attached_wires_p1", []):
-                    w.prepareGeometryChange()
-                    w.p1 = w.p1 + delta
-                    w.update()
+                    if w is not None and w.scene() is cur_scene:
+                        if not w.isSelected():
+                            w.prepareGeometryChange()
+                            w.p1 = w.p1 + delta
+                            w.update()
+                        valid_p1.append(w)
+                self._attached_wires_p1 = valid_p1
+
+                valid_p2 = []
                 for w in getattr(self, "_attached_wires_p2", []):
-                    w.prepareGeometryChange()
-                    w.p2 = w.p2 + delta
-                    w.update()
+                    if w is not None and w.scene() is cur_scene:
+                        if not w.isSelected():
+                            w.prepareGeometryChange()
+                            w.p2 = w.p2 + delta
+                            w.update()
+                        valid_p2.append(w)
+                self._attached_wires_p2 = valid_p2
             self._last_elastic_pos = QPointF(new_pos)
         return super().itemChange(change, value)
 
     def draw_terminals_and_label(self, painter: QPainter, label_offset=QPointF(-42, 5)):
+        if getattr(self, "_is_thumbnail", False):
+            return
+
         painter.setFont(_px_font(7, False))
         for t in self.terminals:
             painter.setPen(QPen(QColor("#CC0000"), 1.2))
@@ -145,13 +174,69 @@ class ElectricalComponent(QGraphicsObject):
             painter.drawText(QPointF(t.rel_pos.x() + 4, t.rel_pos.y() - 3), t.name)
 
         painter.setFont(_px_font(9, True))
-        painter.setPen(QPen(QColor("#002266"), 1.2))
+        painter.setPen(QPen(QColor("#0F172A"), 1.2))
         painter.drawText(label_offset, self.label)
 
-        if self.isSelected():
-            painter.setPen(QPen(QColor("#FF8800"), 1.2, Qt.PenStyle.DashLine))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(self.boundingRect().adjusted(4, 4, -4, -4))
+        if self.isSelected() and not self.is_simulating:
+            painter.setPen(QPen(QColor("#2563EB"), 1.4, Qt.PenStyle.DashLine))
+            painter.setBrush(QBrush(QColor(37, 99, 235, 16)))
+            painter.drawRoundedRect(self.boundingRect().adjusted(4, 4, -4, -4), 4, 4)
 
     def internal_connections(self):
         return []
+
+
+class FreeTextItem(QGraphicsTextItem):
+    """Anotación de texto libre para títulos de esquema (FUERZA, MANDO, notas)."""
+
+    def __init__(self, text: str = "Texto", font_size: int = 12, bold: bool = True, color_hex: str = "#1E293B"):
+        super().__init__(text)
+        self.font_size = int(font_size)
+        self.is_bold = bool(bold)
+        self.color_hex = str(color_hex)
+        self.is_simulating = False
+        self._is_ghost = False
+
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges, True)
+        self.setZValue(3)
+        self.apply_style()
+
+    def apply_style(self):
+        self.setFont(_px_font(self.font_size, self.is_bold))
+        self.setDefaultTextColor(QColor(self.color_hex))
+
+    def itemChange(self, change, value):
+        if change == QGraphicsItem.GraphicsItemChange.ItemPositionChange and self.scene():
+            return QPointF(round(value.x() / 10) * 10, round(value.y() / 10) * 10)
+        return super().itemChange(change, value)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        old_state = option.state
+        option.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_HasFocus)
+        super().paint(painter, option, widget)
+        option.state = old_state
+        if self.isSelected() and not self.is_simulating:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(QColor("#2563EB"), 1.3, Qt.PenStyle.DashLine))
+            painter.setBrush(QBrush(QColor(37, 99, 235, 16)))
+            painter.drawRoundedRect(self.boundingRect().adjusted(-2, -1, 2, 1), 3, 3)
+
+    def mouseDoubleClickEvent(self, event):
+        if self.is_simulating:
+            return
+        view = self.scene().views()[0] if (self.scene() and self.scene().views()) else None
+        text, ok = QInputDialog.getMultiLineText(
+            view, "Editar Texto", "Contenido de la etiqueta:", self.toPlainText()
+        )
+        if ok and text.strip():
+            if view and hasattr(view, "push_undo"):
+                view.push_undo()
+            self.setPlainText(text.strip())
+            if view:
+                win = view.window()
+                if hasattr(win, "mark_dirty"):
+                    win.mark_dirty()
+                if hasattr(win, "refresh_properties_panel"):
+                    win.refresh_properties_panel()

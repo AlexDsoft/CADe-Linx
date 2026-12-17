@@ -1,7 +1,7 @@
 import json
 import inspect
 from PyQt6.QtCore import QPointF
-from components.base import ElectricalComponent, Wire
+from components.base import ElectricalComponent, Wire, FreeTextItem
 import components.library as _lib
 
 COMP_CLASSES = {
@@ -22,7 +22,8 @@ def serialize_scene_to_dict(scene) -> dict:
             "height": int(rect.height()),
         },
         "components": [],
-        "wires": []
+        "wires": [],
+        "texts": [],
     }
     for item in scene.items():
         if isinstance(item, ElectricalComponent):
@@ -31,8 +32,8 @@ def serialize_scene_to_dict(scene) -> dict:
             comp_data = {
                 "type": item.__class__.__name__,
                 "label": item.label,
-                "x": item.pos().x(),
-                "y": item.pos().y(),
+                "x": float(item.pos().x()),
+                "y": float(item.pos().y()),
             }
             if hasattr(item, "delay_sec"):
                 comp_data["delay_sec"] = float(item.delay_sec)
@@ -41,14 +42,23 @@ def serialize_scene_to_dict(scene) -> dict:
             data["components"].append(comp_data)
         elif isinstance(item, Wire):
             data["wires"].append({
-                "x1": item.p1.x(),
-                "y1": item.p1.y(),
-                "x2": item.p2.x(),
-                "y2": item.p2.y(),
+                "x1": float(item.p1.x()),
+                "y1": float(item.p1.y()),
+                "x2": float(item.p2.x()),
+                "y2": float(item.p2.y()),
                 "wire_type": item.wire_type,
                 "label": getattr(item, "label", ""),
-                "j1": item.junction_p1,
-                "j2": item.junction_p2,
+                "j1": bool(item.junction_p1),
+                "j2": bool(item.junction_p2),
+            })
+        elif isinstance(item, FreeTextItem):
+            data["texts"].append({
+                "text": item.toPlainText(),
+                "x": float(item.pos().x()),
+                "y": float(item.pos().y()),
+                "font_size": int(item.font_size),
+                "bold": bool(item.is_bold),
+                "color": item.color_hex,
             })
     return data
 
@@ -63,14 +73,21 @@ def restore_scene_from_dict(scene, data: dict):
             v.preview_lines_3ph = []
         v._last_3ph_wires = None
         v._last_3ph_dir = None
+        v._last_single_wire = None
 
     scene.clear()
-    meta = data.get("metadata", {})
-    scene.meta_project = meta.get("project", "ARRANQUE DIRECTO MOTOR TRIFASICO")
-    scene.meta_author = meta.get("author", "ALUMNO / PROFESOR")
-    scene.meta_system = meta.get("system", "CADe Linx")
-    w_sheet = max(1600, int(meta.get("width", 1600)))
-    h_sheet = max(1100, int(meta.get("height", 1100)))
+    meta = data.get("metadata", {}) if isinstance(data.get("metadata"), dict) else {}
+    scene.meta_project = str(meta.get("project", "ARRANQUE DIRECTO MOTOR TRIFASICO"))
+    scene.meta_author = str(meta.get("author", "ALUMNO / PROFESOR"))
+    scene.meta_system = str(meta.get("system", "CADe Linx"))
+    try:
+        w_sheet = max(1600, int(meta.get("width", 1600)))
+    except (TypeError, ValueError):
+        w_sheet = 1600
+    try:
+        h_sheet = max(1100, int(meta.get("height", 1100)))
+    except (TypeError, ValueError):
+        h_sheet = 1100
     scene.setSceneRect(0, 0, w_sheet, h_sheet)
 
     for c in data.get("components", []):
@@ -78,23 +95,49 @@ def restore_scene_from_dict(scene, data: dict):
         cls = COMP_CLASSES.get(cls_name)
         if cls:
             item = cls()
-            item.label = c.get("label", getattr(item, "label", "X1"))
-            item.setPos(QPointF(c.get("x", 0), c.get("y", 0)))
+            item.label = str(c.get("label", getattr(item, "label", "X1")))
+            try:
+                px, py = float(c.get("x", 0)), float(c.get("y", 0))
+            except (TypeError, ValueError):
+                px, py = 0.0, 0.0
+            item.setPos(QPointF(px, py))
+            item._last_elastic_pos = QPointF(item.pos())
             if "delay_sec" in c:
-                item.delay_sec = float(c["delay_sec"])
-                item.remaining_sec = float(c["delay_sec"])
+                try:
+                    d_val = float(c["delay_sec"])
+                    item.delay_sec = d_val
+                    item.remaining_sec = d_val
+                except (TypeError, ValueError):
+                    pass
             if "lamp_color" in c:
-                item.lamp_color = c["lamp_color"]
+                item.lamp_color = str(c["lamp_color"])
             scene.addItem(item)
 
     for w_data in data.get("wires", []):
-        p1 = QPointF(w_data["x1"], w_data["y1"])
-        p2 = QPointF(w_data["x2"], w_data["y2"])
+        try:
+            p1 = QPointF(float(w_data["x1"]), float(w_data["y1"]))
+            p2 = QPointF(float(w_data["x2"]), float(w_data["y2"]))
+        except (KeyError, TypeError, ValueError):
+            continue
         w = Wire(p1, p2, w_data.get("wire_type", "PHASE"))
-        w.label = w_data.get("label", "")
-        w.junction_p1 = w_data.get("j1", False)
-        w.junction_p2 = w_data.get("j2", False)
+        w.label = str(w_data.get("label", ""))
+        w.junction_p1 = bool(w_data.get("j1", False))
+        w.junction_p2 = bool(w_data.get("j2", False))
         scene.addItem(w)
+
+    for t_data in data.get("texts", []):
+        try:
+            tx, ty = float(t_data.get("x", 0)), float(t_data.get("y", 0))
+        except (TypeError, ValueError):
+            tx, ty = 0.0, 0.0
+        txt = FreeTextItem(
+            str(t_data.get("text", "Texto")),
+            font_size=int(t_data.get("font_size", 12)),
+            bold=bool(t_data.get("bold", True)),
+            color_hex=str(t_data.get("color", "#1E293B")),
+        )
+        txt.setPos(QPointF(tx, ty))
+        scene.addItem(txt)
 
     scene.update()
     for v in scene.views():
