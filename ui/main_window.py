@@ -540,7 +540,7 @@ class MainWindow(QMainWindow):
             QPointF(17.5 * s, 11.0 * s),
             QPointF(12.2 * s, 11.0 * s),
         ])
-        p.setBrush(QColor("#FFFFFF"))
+        p.setBrush(QColor("#FFD600"))
         p.drawPolygon(bolt)
         p.end()
         return pm

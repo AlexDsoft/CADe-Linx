@@ -38,8 +38,8 @@ def resource_path(relative_path: str) -> str:
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("CADe Linx")
-    app.setDesktopFileName("cade-linx")
+    app.setApplicationName(os.environ.get("CADELINX_APP_NAME", "CADe Linx v2"))
+    app.setDesktopFileName(os.environ.get("CADELINX_DESKTOP_ID", "cade-linx-v2"))
 
     app_icon = build_builtin_icon()
     for icon_name in ("icon.svg", "cadelinx.svg", "icon.ico"):
