@@ -74,7 +74,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("CADe Linx v2 — Simulador de Automatismos Eléctricos")
+        self.setWindowTitle("CADe Linx — Simulador de Automatismos Eléctricos")
         self.resize(1340, 820)
         self.setMinimumSize(860, 560)
 
@@ -925,7 +925,7 @@ class MainWindow(QMainWindow):
         h_lay.addWidget(menubar)
         h_lay.addStretch(1)
 
-        badge = QLabel("v2 BETA")
+        badge = QLabel("v2.0")
         badge.setObjectName("BadgeBeta")
         h_lay.addWidget(badge)
         root_lay.addWidget(header)
@@ -2244,7 +2244,7 @@ class MainWindow(QMainWindow):
         if self.sim_timer.isActive():
             self.stop_simulation()
         dlg = QDialog(self)
-        dlg.setWindowTitle("Manual de Usuario y Acerca de CADe Linx v2")
+        dlg.setWindowTitle("Manual de Usuario y Acerca de CADe Linx")
         dlg.resize(860, 640)
         dlg.setStyleSheet("QDialog { background-color: #F8FAFC; }")
 
@@ -2266,7 +2266,7 @@ class MainWindow(QMainWindow):
         """)
         browser.setHtml("""
         <div style="font-family: SansSerif, Arial;">
-            <h1 style="color:#1565C0; margin-bottom:2px;">CADe Linx v2 — Simulador de Automatismos Eléctricos</h1>
+            <h1 style="color:#1565C0; margin-bottom:2px;">CADe Linx — Simulador de Automatismos Eléctricos</h1>
             <p style="font-size:13px; margin-top:2px; color:#334155;">
                 <b>Creador y Autor:</b> <span style="color:#1565C0; font-weight:bold;">Aleixandre Berlanga</span><br>
                 <b>Normativa:</b> UNE-EN 60617 (IEC 60617) &bull; EN 50005 &bull; UNE-EN 81346<br>

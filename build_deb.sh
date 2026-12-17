@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-2.0.0~beta.1}"
-MODE="${2:-beta}"
+VERSION="${1:-2.0.0}"
+MODE="${2:-stable}"
 ARCH="all"
 
 case "$MODE" in
