@@ -1,6 +1,9 @@
 import re
 from PyQt6.QtCore import Qt, QRectF, QPointF
-from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont, QPolygonF
+from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont
+from PyQt6.QtWidgets import QInputDialog, QMessageBox
+from components.base import ElectricalComponent
+
 
 def _px_font(pt: int, bold: bool = False) -> QFont:
     f = QFont("SansSerif")
@@ -9,8 +12,20 @@ def _px_font(pt: int, bold: bool = False) -> QFont:
         f.setWeight(QFont.Weight.Bold)
     return f
 
-from PyQt6.QtWidgets import QInputDialog, QMessageBox
-from components.base import ElectricalComponent
+
+def _sync_same_label_items(comp: ElectricalComponent):
+    if not comp.scene():
+        return
+    target = comp.label.strip().upper()
+    for it in comp.scene().items():
+        if (
+            isinstance(it, ElectricalComponent)
+            and it is not comp
+            and not getattr(it, "_is_ghost", False)
+            and it.label.strip().upper() == target
+        ):
+            it.active_state = comp.active_state
+            it.update()
 
 
 # ==========================================
@@ -172,11 +187,8 @@ class Breaker3P(ElectricalComponent):
     def mousePressEvent(self, event):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             self.active_state = not self.active_state
+            _sync_same_label_items(self)
             self.update()
-            for it in (self.scene().items() if self.scene() else []):
-                if isinstance(it, ElectricalComponent) and it is not self and it.label.upper() == self.label.upper():
-                    it.active_state = self.active_state
-                    it.update()
             return
         super().mousePressEvent(event)
 
@@ -262,11 +274,8 @@ class ThermalRelay3P(ElectricalComponent):
     def mousePressEvent(self, event):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             self.active_state = not self.active_state
+            _sync_same_label_items(self)
             self.update()
-            for it in (self.scene().items() if self.scene() else []):
-                if isinstance(it, ElectricalComponent) and it is not self and it.label.upper() == self.label.upper():
-                    it.active_state = self.active_state
-                    it.update()
             return
         super().mousePressEvent(event)
 
@@ -348,43 +357,78 @@ class Motor3P_YD(ElectricalComponent):
 
 
 # ==========================================
-# 4. PULSADORES CON RETORNO AUTOMÁTICO, SETA Y FINALES DE CARRERA (UNE-EN 60617-07)
+# 4. HELPERS DE CONTACTOS Y ACCIONAMIENTOS (UNE-EN 60617-07)
 # ==========================================
-def _draw_no_contact(painter: QPainter, active: bool, col: QColor):
+def _draw_no_contact(painter: QPainter, active: bool, col: QColor, x: int = 0) -> int:
     painter.setPen(QPen(col, 2.0))
-    painter.drawLine(0, -30, 0, -12)
-    painter.drawLine(0, 12, 0, 30)
-    bx = 0 if active else -11
-    painter.drawLine(0, 12, bx, -11)
-    return bx // 2
+    painter.drawLine(x, -30, x, -12)
+    painter.drawLine(x, 12, x, 30)
+    bx = x if active else x - 11
+    painter.drawLine(x, 12, bx, -11)
+    return (x + bx) // 2
 
 
-def _draw_nc_contact(painter: QPainter, active: bool, col: QColor):
+def _draw_nc_contact(painter: QPainter, active: bool, col: QColor, x: int = 0) -> int:
     painter.setPen(QPen(col, 2.0))
-    painter.drawLine(0, -30, 0, -12)
-    painter.drawLine(0, -12, 7, -12)
-    painter.drawLine(0, 12, 0, 30)
-    bx = -9 if active else 5
-    painter.drawLine(0, 12, bx, -14)
-    return bx // 2
+    painter.drawLine(x, -30, x, -12)
+    painter.drawLine(x, -12, x + 7, -12)
+    painter.drawLine(x, 12, x, 30)
+    bx = x - 9 if active else x + 5
+    painter.drawLine(x, 12, bx, -14)
+    return (x + bx) // 2
 
 
-def _draw_pushbutton_actuator(painter: QPainter, mid_x: int, col: QColor):
-    """
-    Símbolo normalizado UNE-EN 60617 (07-02-02 + 02-12-07) de Pulsador manual por empuje
-    con retorno automático:
-    - Corchete de empuje ']' cuyas alas apuntan HACIA el contacto (derecha), no hacia afuera.
-    - Enlace mecánico discontinuo con triángulo de retorno automático hacia la izquierda.
-    """
+def _draw_mech_link(painter: QPainter, x1: int, x2: int):
     painter.setPen(QPen(QColor("#333333"), 1.3, Qt.PenStyle.DashLine))
-    painter.drawLine(-18, 0, mid_x, 0)
+    painter.drawLine(x1, 0, x2, 0)
+
+
+def _draw_pushbutton_actuator(painter: QPainter, mid_x: int, col: QColor, left_x: int = -18):
+    _draw_mech_link(painter, left_x, mid_x)
     painter.setPen(QPen(col, 2.0))
-    # Pared vertical del botón en x=-18 y alas hacia la derecha (x=-14) envolviendo el vástago (empuje)
-    painter.drawLine(-18, -7, -18, 7)
-    painter.drawLine(-18, -7, -14, -7)
-    painter.drawLine(-18, 7, -14, 7)
+    painter.drawLine(left_x, -7, left_x, 7)
+    painter.drawLine(left_x, -7, left_x + 4, -7)
+    painter.drawLine(left_x, 7, left_x + 4, 7)
 
 
+def _draw_switch_actuator(painter: QPainter, mid_x: int, active: bool, col: QColor, base_x: int = -16):
+    _draw_mech_link(painter, base_x, mid_x)
+    painter.setPen(QPen(col, 2.0))
+    painter.drawLine(base_x, -5, base_x, 5)
+    lever_y = 6 if active else -6
+    painter.drawLine(base_x, 0, base_x - 7, lever_y)
+    painter.setBrush(QBrush(col))
+    painter.drawEllipse(QPointF(base_x - 7, lever_y), 2.0, 2.0)
+
+
+def _draw_thermal_pulse(painter: QPainter, x_start: int, x_end: int, col: QColor):
+    painter.setPen(QPen(col, 1.5))
+    painter.drawLine(x_end, 0, x_start + 9, 0)
+    painter.drawLine(x_start + 9, 0, x_start + 9, -4)
+    painter.drawLine(x_start + 9, -4, x_start + 4, -4)
+    painter.drawLine(x_start + 4, -4, x_start + 4, 0)
+    painter.drawLine(x_start + 4, 0, x_start, 0)
+
+
+def _draw_parachute_ton(painter: QPainter, x_end: int, arc_x: int = -22):
+    painter.setPen(QPen(QColor("#0055AA"), 1.4))
+    lx = arc_x + 8
+    painter.drawLine(lx, -2, x_end, -2)
+    painter.drawLine(lx, 2, x_end, 2)
+    painter.drawArc(arc_x, -7, 10, 14, 90 * 16, 180 * 16)
+
+
+def _draw_parachute_tof(painter: QPainter, x_end: int, arc_x: int = -20):
+    painter.setPen(QPen(QColor("#0055AA"), 1.4))
+    lx = arc_x + 5
+    painter.drawLine(lx, -2, x_end, -2)
+    painter.drawLine(lx, 2, x_end, 2)
+    painter.drawArc(arc_x, -7, 10, 14, -90 * 16, 180 * 16)
+
+
+# ==========================================
+# 5. PULSADORES, SETAS, INTERRUPTORES Y FINALES DE CARRERA
+# ==========================================
 class PushButtonNO(ElectricalComponent):
     def __init__(self, label: str = "S1"):
         super().__init__(label)
@@ -393,12 +437,11 @@ class PushButtonNO(ElectricalComponent):
 
     def mousePressEvent(self, event):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
-            # Con Shift se enclava/desenclava; con clic normal actúa con retorno automático al soltar
             if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
                 self.active_state = not self.active_state
             else:
                 self.active_state = True
-            self._sync_same_label()
+            _sync_same_label_items(self)
             self.update()
             return
         super().mousePressEvent(event)
@@ -407,16 +450,10 @@ class PushButtonNO(ElectricalComponent):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             if not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier):
                 self.active_state = False
-                self._sync_same_label()
+                _sync_same_label_items(self)
                 self.update()
             return
         super().mouseReleaseEvent(event)
-
-    def _sync_same_label(self):
-        for it in (self.scene().items() if self.scene() else []):
-            if isinstance(it, ElectricalComponent) and it is not self and it.label.upper() == self.label.upper():
-                it.active_state = self.active_state
-                it.update()
 
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -441,7 +478,7 @@ class PushButtonNC(ElectricalComponent):
                 self.active_state = not self.active_state
             else:
                 self.active_state = True
-            self._sync_same_label()
+            _sync_same_label_items(self)
             self.update()
             return
         super().mousePressEvent(event)
@@ -450,16 +487,10 @@ class PushButtonNC(ElectricalComponent):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             if not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier):
                 self.active_state = False
-                self._sync_same_label()
+                _sync_same_label_items(self)
                 self.update()
             return
         super().mouseReleaseEvent(event)
-
-    def _sync_same_label(self):
-        for it in (self.scene().items() if self.scene() else []):
-            if isinstance(it, ElectricalComponent) and it is not self and it.label.upper() == self.label.upper():
-                it.active_state = self.active_state
-                it.update()
 
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -472,15 +503,59 @@ class PushButtonNC(ElectricalComponent):
         return [] if self.active_state else [(self.terminals[0], self.terminals[1])]
 
 
+class PushButtonNONC(ElectricalComponent):
+    """Pulsador doble NA+NC (13-14 / 21-22) con retorno automático."""
+
+    def __init__(self, label: str = "S1"):
+        super().__init__(label)
+        self.t_no1 = self.add_terminal("13", -10, -30)
+        self.t_no2 = self.add_terminal("14", -10, 30)
+        self.t_nc1 = self.add_terminal("21", 20, -30)
+        self.t_nc2 = self.add_terminal("22", 20, 30)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(-82, -50, 134, 100)
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                self.active_state = not self.active_state
+            else:
+                self.active_state = True
+            _sync_same_label_items(self)
+            self.update()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            if not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier):
+                self.active_state = False
+                _sync_same_label_items(self)
+                self.update()
+            return
+        super().mouseReleaseEvent(event)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#009900") if self.active_state else QColor("#111111")
+        _draw_no_contact(painter, self.active_state, col, x=-10)
+        mid_r = _draw_nc_contact(painter, self.active_state, col, x=20)
+        _draw_pushbutton_actuator(painter, mid_r, col, left_x=-34)
+        self.draw_terminals_and_label(painter, QPointF(-74, 5))
+
+    def internal_connections(self):
+        return [(self.t_no1, self.t_no2)] if self.active_state else [(self.t_nc1, self.t_nc2)]
+
+
 class EmergencyStopNC(PushButtonNC):
     def __init__(self, label: str = "S_EM"):
         super().__init__(label)
 
     def mousePressEvent(self, event):
-        # El paro de emergencia tiene enclavamiento mecánico: queda pulsado al hacer clic
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             self.active_state = not self.active_state
-            self._sync_same_label()
+            _sync_same_label_items(self)
             self.update()
             return
         super(PushButtonNC, self).mousePressEvent(event)
@@ -494,7 +569,6 @@ class EmergencyStopNC(PushButtonNC):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#CC0000") if self.active_state else QColor("#111111")
         mid_x = _draw_nc_contact(painter, self.active_state, col)
-        # Vástago con muesca en V de enclavamiento mecánico + cabeza de seta UNE-EN 60617
         painter.setPen(QPen(QColor("#333333"), 1.3, Qt.PenStyle.DashLine))
         painter.drawLine(-16, 0, -10, 0)
         painter.drawLine(-10, 0, -8, -4)
@@ -506,6 +580,46 @@ class EmergencyStopNC(PushButtonNC):
         self.draw_terminals_and_label(painter, QPointF(-52, 5))
 
 
+class EmergencyStopNONC(ElectricalComponent):
+    """Paro de emergencia tipo seta con enclavamiento NC+NA (11-12 / 23-24)."""
+
+    def __init__(self, label: str = "S_EM"):
+        super().__init__(label)
+        self.t_nc1 = self.add_terminal("11", -10, -30)
+        self.t_nc2 = self.add_terminal("12", -10, 30)
+        self.t_no1 = self.add_terminal("23", 20, -30)
+        self.t_no2 = self.add_terminal("24", 20, 30)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(-82, -50, 134, 100)
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            self.active_state = not self.active_state
+            _sync_same_label_items(self)
+            self.update()
+            return
+        super().mousePressEvent(event)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#CC0000") if self.active_state else QColor("#111111")
+        _draw_nc_contact(painter, self.active_state, col, x=-10)
+        mid_r = _draw_no_contact(painter, self.active_state, col, x=20)
+        painter.setPen(QPen(QColor("#333333"), 1.3, Qt.PenStyle.DashLine))
+        painter.drawLine(-34, 0, -29, 0)
+        painter.drawLine(-29, 0, -27, -4)
+        painter.drawLine(-27, -4, -25, 0)
+        painter.drawLine(-25, 0, mid_r, 0)
+        painter.setPen(QPen(QColor("#CC0000"), 2.0))
+        painter.setBrush(QBrush(QColor("#FF3333")))
+        painter.drawChord(-40, -8, 12, 16, 90 * 16, 180 * 16)
+        self.draw_terminals_and_label(painter, QPointF(-78, 5))
+
+    def internal_connections(self):
+        return [(self.t_no1, self.t_no2)] if self.active_state else [(self.t_nc1, self.t_nc2)]
+
+
 class LimitSwitchNO(PushButtonNO):
     def __init__(self, label: str = "BG1"):
         super().__init__(label)
@@ -513,7 +627,7 @@ class LimitSwitchNO(PushButtonNO):
     def mousePressEvent(self, event):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             self.active_state = not self.active_state
-            self._sync_same_label()
+            _sync_same_label_items(self)
             self.update()
             return
         super(PushButtonNO, self).mousePressEvent(event)
@@ -527,8 +641,7 @@ class LimitSwitchNO(PushButtonNO):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#009900") if self.active_state else QColor("#111111")
         mid_x = _draw_no_contact(painter, self.active_state, col)
-        painter.setPen(QPen(QColor("#333333"), 1.3, Qt.PenStyle.DashLine))
-        painter.drawLine(-14, 0, mid_x, 0)
+        _draw_mech_link(painter, -14, mid_x)
         painter.setPen(QPen(col, 1.8))
         painter.setBrush(QBrush(QColor("#FFFFFF")))
         painter.drawEllipse(QPointF(-18, 0), 4, 4)
@@ -542,7 +655,7 @@ class LimitSwitchNC(PushButtonNC):
     def mousePressEvent(self, event):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             self.active_state = not self.active_state
-            self._sync_same_label()
+            _sync_same_label_items(self)
             self.update()
             return
         super(PushButtonNC, self).mousePressEvent(event)
@@ -556,26 +669,47 @@ class LimitSwitchNC(PushButtonNC):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#CC0000") if self.active_state else QColor("#111111")
         mid_x = _draw_nc_contact(painter, self.active_state, col)
-        painter.setPen(QPen(QColor("#333333"), 1.3, Qt.PenStyle.DashLine))
-        painter.drawLine(-14, 0, mid_x, 0)
+        _draw_mech_link(painter, -14, mid_x)
         painter.setPen(QPen(col, 1.8))
         painter.setBrush(QBrush(QColor("#FFFFFF")))
         painter.drawEllipse(QPointF(-18, 0), 4, 4)
         self.draw_terminals_and_label(painter, QPointF(-48, 5))
 
 
+class LimitSwitchNONC(ElectricalComponent):
+    """Final de carrera doble NA+NC (13-14 / 21-22) con enclavamiento de prueba."""
 
+    def __init__(self, label: str = "BG1"):
+        super().__init__(label)
+        self.t_no1 = self.add_terminal("13", -10, -30)
+        self.t_no2 = self.add_terminal("14", -10, 30)
+        self.t_nc1 = self.add_terminal("21", 20, -30)
+        self.t_nc2 = self.add_terminal("22", 20, 30)
 
-def _draw_switch_actuator(painter: QPainter, mid_x: int, active: bool, col: QColor):
-    """Símbolo normalizado UNE-EN 60617 de accionamiento manual mantenido (Interruptor con palanca)."""
-    painter.setPen(QPen(QColor("#333333"), 1.3, Qt.PenStyle.DashLine))
-    painter.drawLine(-16, 0, mid_x, 0)
-    painter.setPen(QPen(col, 2.0))
-    painter.drawLine(-16, -5, -16, 5)
-    lever_y = 6 if active else -6
-    painter.drawLine(-16, 0, -23, lever_y)
-    painter.setBrush(QBrush(col))
-    painter.drawEllipse(QPointF(-23, lever_y), 2.0, 2.0)
+    def boundingRect(self) -> QRectF:
+        return QRectF(-82, -50, 134, 100)
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            self.active_state = not self.active_state
+            _sync_same_label_items(self)
+            self.update()
+            return
+        super().mousePressEvent(event)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#009900") if self.active_state else QColor("#111111")
+        _draw_no_contact(painter, self.active_state, col, x=-10)
+        mid_r = _draw_nc_contact(painter, self.active_state, col, x=20)
+        _draw_mech_link(painter, -28, mid_r)
+        painter.setPen(QPen(col, 1.8))
+        painter.setBrush(QBrush(QColor("#FFFFFF")))
+        painter.drawEllipse(QPointF(-32, 0), 4, 4)
+        self.draw_terminals_and_label(painter, QPointF(-76, 5))
+
+    def internal_connections(self):
+        return [(self.t_no1, self.t_no2)] if self.active_state else [(self.t_nc1, self.t_nc2)]
 
 
 class SwitchNO(PushButtonNO):
@@ -585,7 +719,7 @@ class SwitchNO(PushButtonNO):
     def mousePressEvent(self, event):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             self.active_state = not self.active_state
-            self._sync_same_label()
+            _sync_same_label_items(self)
             self.update()
             return
         super(PushButtonNO, self).mousePressEvent(event)
@@ -610,7 +744,7 @@ class SwitchNC(PushButtonNC):
     def mousePressEvent(self, event):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             self.active_state = not self.active_state
-            self._sync_same_label()
+            _sync_same_label_items(self)
             self.update()
             return
         super(PushButtonNC, self).mousePressEvent(event)
@@ -628,8 +762,41 @@ class SwitchNC(PushButtonNC):
         self.draw_terminals_and_label(painter, QPointF(-48, 5))
 
 
+class SwitchNONC(ElectricalComponent):
+    """Interruptor mantenido doble NA+NC (13-14 / 21-22)."""
+
+    def __init__(self, label: str = "S1"):
+        super().__init__(label)
+        self.t_no1 = self.add_terminal("13", -10, -30)
+        self.t_no2 = self.add_terminal("14", -10, 30)
+        self.t_nc1 = self.add_terminal("21", 20, -30)
+        self.t_nc2 = self.add_terminal("22", 20, 30)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(-82, -50, 134, 100)
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            self.active_state = not self.active_state
+            _sync_same_label_items(self)
+            self.update()
+            return
+        super().mousePressEvent(event)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#009900") if self.active_state else QColor("#111111")
+        _draw_no_contact(painter, self.active_state, col, x=-10)
+        mid_r = _draw_nc_contact(painter, self.active_state, col, x=20)
+        _draw_switch_actuator(painter, mid_r, self.active_state, col, base_x=-29)
+        self.draw_terminals_and_label(painter, QPointF(-76, 5))
+
+    def internal_connections(self):
+        return [(self.t_no1, self.t_no2)] if self.active_state else [(self.t_nc1, self.t_nc2)]
+
+
 # ==========================================
-# 5. CONTACTOS AUXILIARES (MANIOBRA, TÉRMICOS Y TEMPORIZADOS UNE-EN 60617-07)
+# 6. CONTACTOS AUXILIARES (MANIOBRA, TÉRMICOS Y TEMPORIZADOS EN 50005 / UNE-EN 60617)
 # ==========================================
 class AuxContactNO(ElectricalComponent):
     def __init__(self, label: str = "KM1"):
@@ -663,6 +830,31 @@ class AuxContactNC(ElectricalComponent):
         return [] if self.active_state else [(self.terminals[0], self.terminals[1])]
 
 
+class AuxContactNONC(ElectricalComponent):
+    """Contacto auxiliar doble KM NA+NC (13-14 / 21-22)."""
+
+    def __init__(self, label: str = "KM1"):
+        super().__init__(label)
+        self.t_no1 = self.add_terminal("13", -10, -30)
+        self.t_no2 = self.add_terminal("14", -10, 30)
+        self.t_nc1 = self.add_terminal("21", 20, -30)
+        self.t_nc2 = self.add_terminal("22", 20, 30)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(-76, -50, 128, 100)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#CC0000") if self.active_state else QColor("#111111")
+        mid_l = _draw_no_contact(painter, self.active_state, col, x=-10)
+        mid_r = _draw_nc_contact(painter, self.active_state, col, x=20)
+        _draw_mech_link(painter, mid_l, mid_r)
+        self.draw_terminals_and_label(painter, QPointF(-68, 5))
+
+    def internal_connections(self):
+        return [(self.t_no1, self.t_no2)] if self.active_state else [(self.t_nc1, self.t_nc2)]
+
+
 class AuxThermalNO(AuxContactNO):
     def __init__(self, label: str = "F1"):
         super().__init__(label)
@@ -673,12 +865,7 @@ class AuxThermalNO(AuxContactNO):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#FF6600") if self.active_state else QColor("#111111")
         mid_x = _draw_no_contact(painter, self.active_state, col)
-        painter.setPen(QPen(col, 1.5))
-        painter.drawLine(mid_x, 0, -10, 0)
-        painter.drawLine(-10, 0, -10, -4)
-        painter.drawLine(-10, -4, -15, -4)
-        painter.drawLine(-15, -4, -15, 0)
-        painter.drawLine(-15, 0, -19, 0)
+        _draw_thermal_pulse(painter, -19, mid_x, col)
         self.draw_terminals_and_label(painter, QPointF(-45, 5))
 
 
@@ -692,30 +879,52 @@ class AuxThermalNC(AuxContactNC):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#FF6600") if self.active_state else QColor("#111111")
         mid_x = _draw_nc_contact(painter, self.active_state, col)
-        painter.setPen(QPen(col, 1.5))
-        painter.drawLine(mid_x, 0, -10, 0)
-        painter.drawLine(-10, 0, -10, -4)
-        painter.drawLine(-10, -4, -15, -4)
-        painter.drawLine(-15, -4, -15, 0)
-        painter.drawLine(-15, 0, -19, 0)
+        _draw_thermal_pulse(painter, -19, mid_x, col)
         self.draw_terminals_and_label(painter, QPointF(-45, 5))
 
 
-def _draw_parachute_ton(painter: QPainter, mid_x: int):
-    painter.setPen(QPen(QColor("#0055AA"), 1.4))
-    painter.drawLine(-14, -2, mid_x, -2)
-    painter.drawLine(-14, 2, mid_x, 2)
-    painter.drawArc(-22, -7, 10, 14, 90 * 16, 180 * 16)
+class AuxThermalNONC(ElectricalComponent):
+    """Contacto auxiliar térmico doble F (95-96 NC / 97-98 NA)."""
+
+    def __init__(self, label: str = "F1"):
+        super().__init__(label)
+        self.t_nc1 = self.add_terminal("95", -10, -30)
+        self.t_nc2 = self.add_terminal("96", -10, 30)
+        self.t_no1 = self.add_terminal("97", 20, -30)
+        self.t_no2 = self.add_terminal("98", 20, 30)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(-82, -50, 134, 100)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#FF6600") if self.active_state else QColor("#111111")
+        _draw_nc_contact(painter, self.active_state, col, x=-10)
+        mid_r = _draw_no_contact(painter, self.active_state, col, x=20)
+        _draw_thermal_pulse(painter, -33, mid_r, col)
+        self.draw_terminals_and_label(painter, QPointF(-70, 5))
+
+    def internal_connections(self):
+        return [(self.t_no1, self.t_no2)] if self.active_state else [(self.t_nc1, self.t_nc2)]
 
 
-def _draw_parachute_tof(painter: QPainter, mid_x: int):
-    painter.setPen(QPen(QColor("#0055AA"), 1.4))
-    painter.drawLine(-15, -2, mid_x, -2)
-    painter.drawLine(-15, 2, mid_x, 2)
-    painter.drawArc(-20, -7, 10, 14, -90 * 16, 180 * 16)
-
-
+# Temporizadores según EN 50005 / IEC 60947-5-1:
+# TON: NC 55-56 / NA 67-68   |   TOF: NC 65-66 / NA 57-58
 class TimerContactTON_NO(AuxContactNO):
+    def __init__(self, label: str = "-KT1"):
+        super().__init__(label)
+        self.terminals[0].name = "67"
+        self.terminals[1].name = "68"
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#CC0000") if self.active_state else QColor("#111111")
+        mid_x = _draw_no_contact(painter, self.active_state, col)
+        _draw_parachute_ton(painter, mid_x, arc_x=-22)
+        self.draw_terminals_and_label(painter, QPointF(-52, 5))
+
+
+class TimerContactTON_NC(AuxContactNC):
     def __init__(self, label: str = "-KT1"):
         super().__init__(label)
         self.terminals[0].name = "55"
@@ -724,23 +933,34 @@ class TimerContactTON_NO(AuxContactNO):
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#CC0000") if self.active_state else QColor("#111111")
-        mid_x = _draw_no_contact(painter, self.active_state, col)
-        _draw_parachute_ton(painter, mid_x)
+        mid_x = _draw_nc_contact(painter, self.active_state, col)
+        _draw_parachute_ton(painter, mid_x, arc_x=-22)
         self.draw_terminals_and_label(painter, QPointF(-52, 5))
 
 
-class TimerContactTON_NC(AuxContactNC):
+class TimerContactTON_NONC(ElectricalComponent):
+    """Contacto temporizado a la conexión (TON) doble (55-56 NC / 67-68 NA)."""
+
     def __init__(self, label: str = "-KT1"):
         super().__init__(label)
-        self.terminals[0].name = "65"
-        self.terminals[1].name = "66"
+        self.t_nc1 = self.add_terminal("55", -10, -30)
+        self.t_nc2 = self.add_terminal("56", -10, 30)
+        self.t_no1 = self.add_terminal("67", 20, -30)
+        self.t_no2 = self.add_terminal("68", 20, 30)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(-82, -50, 134, 100)
 
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#CC0000") if self.active_state else QColor("#111111")
-        mid_x = _draw_nc_contact(painter, self.active_state, col)
-        _draw_parachute_ton(painter, mid_x)
-        self.draw_terminals_and_label(painter, QPointF(-52, 5))
+        _draw_nc_contact(painter, self.active_state, col, x=-10)
+        mid_r = _draw_no_contact(painter, self.active_state, col, x=20)
+        _draw_parachute_ton(painter, mid_r, arc_x=-35)
+        self.draw_terminals_and_label(painter, QPointF(-78, 5))
+
+    def internal_connections(self):
+        return [(self.t_no1, self.t_no2)] if self.active_state else [(self.t_nc1, self.t_nc2)]
 
 
 class TimerContactTOF_NO(AuxContactNO):
@@ -753,26 +973,51 @@ class TimerContactTOF_NO(AuxContactNO):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#CC0000") if self.active_state else QColor("#111111")
         mid_x = _draw_no_contact(painter, self.active_state, col)
-        _draw_parachute_tof(painter, mid_x)
+        _draw_parachute_tof(painter, mid_x, arc_x=-20)
         self.draw_terminals_and_label(painter, QPointF(-52, 5))
 
 
 class TimerContactTOF_NC(AuxContactNC):
     def __init__(self, label: str = "-KT1"):
         super().__init__(label)
-        self.terminals[0].name = "67"
-        self.terminals[1].name = "68"
+        self.terminals[0].name = "65"
+        self.terminals[1].name = "66"
 
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         col = QColor("#CC0000") if self.active_state else QColor("#111111")
         mid_x = _draw_nc_contact(painter, self.active_state, col)
-        _draw_parachute_tof(painter, mid_x)
+        _draw_parachute_tof(painter, mid_x, arc_x=-20)
         self.draw_terminals_and_label(painter, QPointF(-52, 5))
 
 
+class TimerContactTOF_NONC(ElectricalComponent):
+    """Contacto temporizado a la desconexión (TOF) doble (65-66 NC / 57-58 NA)."""
+
+    def __init__(self, label: str = "-KT1"):
+        super().__init__(label)
+        self.t_nc1 = self.add_terminal("65", -10, -30)
+        self.t_nc2 = self.add_terminal("66", -10, 30)
+        self.t_no1 = self.add_terminal("57", 20, -30)
+        self.t_no2 = self.add_terminal("58", 20, 30)
+
+    def boundingRect(self) -> QRectF:
+        return QRectF(-82, -50, 134, 100)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#CC0000") if self.active_state else QColor("#111111")
+        _draw_nc_contact(painter, self.active_state, col, x=-10)
+        mid_r = _draw_no_contact(painter, self.active_state, col, x=20)
+        _draw_parachute_tof(painter, mid_r, arc_x=-33)
+        self.draw_terminals_and_label(painter, QPointF(-78, 5))
+
+    def internal_connections(self):
+        return [(self.t_no1, self.t_no2)] if self.active_state else [(self.t_nc1, self.t_nc2)]
+
+
 # ==========================================
-# 6. BOBINAS, TEMPORIZADORES Y PILOTOS LUMINOSOS (UNE-EN 60617-07 / 08)
+# 7. BOBINAS, TEMPORIZADORES Y PILOTOS LUMINOSOS (UNE-EN 60617-07 / 08)
 # ==========================================
 class ContactorCoil(ElectricalComponent):
     def __init__(self, label: str = "KM1"):
@@ -852,39 +1097,17 @@ class PilotLamp(ElectricalComponent):
 
 
 # ==========================================
-# 7. AUTONUMERACIÓN CORRELATIVA Y SINCRONIZACIÓN RÁPIDA DE CONTACTOS
+# 8. CONEXIONES Y CONMUTADORES DE LEVAS
 # ==========================================
-def get_next_available_label(scene, base_label: str) -> str:
-    existing = {
-        item.label.strip().upper()
-        for item in scene.items()
-        if isinstance(item, ElectricalComponent) and hasattr(item, "label") and not getattr(item, "_is_ghost", False)
-    }
-    clean_base = base_label.strip()
-    if clean_base.upper() not in existing:
-        return clean_base
-    m = re.match(r"^(.*?)(\d+)$", clean_base)
-    if m:
-        prefix = m.group(1)
-        num = int(m.group(2)) + 1
-    else:
-        prefix = clean_base
-        num = 1
-    while f"{prefix}{num}".upper() in existing:
-        num += 1
-    return f"{prefix}{num}"
-
-
-
 class TerminalBlock(ElectricalComponent):
     def __init__(self, label: str = "1"):
         super().__init__(label)
         self.t_in = self.add_terminal("1", 0, -15)
         self.t_out = self.add_terminal("2", 0, 15)
-    
+
     def internal_connections(self):
-        return [("1", "2")]
-    
+        return [(self.t_in, self.t_out)]
+
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QPen(QColor("#111111"), 2.0))
@@ -951,6 +1174,9 @@ class CamSwitch0YD(ElectricalComponent):
         self.t_u2 = self.add_terminal("U2", 30, 30)
         self.t_v2 = self.add_terminal("V2", 50, 30)
 
+    def boundingRect(self) -> QRectF:
+        return QRectF(-92, -50, 158, 100)
+
     def mousePressEvent(self, event):
         if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
             self.pos_idx = (self.pos_idx + 1) % 3
@@ -960,9 +1186,15 @@ class CamSwitch0YD(ElectricalComponent):
 
     def internal_connections(self):
         if self.pos_idx == 1:
-            return [(self.t_l1, self.t_u1), (self.t_l2, self.t_v1), (self.t_l3, self.t_w1), (self.t_w2, self.t_u2), (self.t_u2, self.t_v2)]
+            return [
+                (self.t_l1, self.t_u1), (self.t_l2, self.t_v1), (self.t_l3, self.t_w1),
+                (self.t_w2, self.t_u2), (self.t_u2, self.t_v2)
+            ]
         if self.pos_idx == 2:
-            return [(self.t_l1, self.t_u1), (self.t_l2, self.t_v1), (self.t_l3, self.t_w1), (self.t_l1, self.t_w2), (self.t_l2, self.t_u2), (self.t_l3, self.t_v2)]
+            return [
+                (self.t_l1, self.t_u1), (self.t_l2, self.t_v1), (self.t_l3, self.t_w1),
+                (self.t_l1, self.t_w2), (self.t_l2, self.t_u2), (self.t_l3, self.t_v2)
+            ]
         return []
 
     def paint(self, painter: QPainter, option, widget=None):
@@ -982,47 +1214,127 @@ class CamSwitch0YD(ElectricalComponent):
         painter.drawText(QRectF(-56, -4, 112, 22), Qt.AlignmentFlag.AlignCenter, pos_txt)
         self.draw_terminals_and_label(painter, QPointF(-86, 4))
 
-AUTO_NUMBER_CLASSES = (CamSwitchI0D, CamSwitch0YD, TerminalBlock, TerminalBlock, 
+
+# ==========================================
+# 9. AUTONUMERACIÓN CORRELATIVA Y RENOMBRADO SINCRONIZADO
+# ==========================================
+def get_next_available_label(scene, base_label: str) -> str:
+    existing = {
+        item.label.strip().upper()
+        for item in scene.items()
+        if isinstance(item, ElectricalComponent) and hasattr(item, "label") and not getattr(item, "_is_ghost", False)
+    }
+    clean_base = base_label.strip()
+    if clean_base.upper() not in existing:
+        return clean_base
+    m = re.match(r"^(.*?)(\d+)$", clean_base)
+    if m:
+        prefix = m.group(1)
+        num = int(m.group(2)) + 1
+    else:
+        prefix = clean_base
+        num = 1
+    while f"{prefix}{num}".upper() in existing:
+        num += 1
+    return f"{prefix}{num}"
+
+
+AUTO_NUMBER_CLASSES = (
+    CamSwitchI0D, CamSwitch0YD, TerminalBlock,
     Fuse1P, Breaker1P, Breaker3P, Contactor3P, ThermalRelay3P,
-    Motor3P, Motor3P_YD, PushButtonNO, PushButtonNC, EmergencyStopNC,
-    SwitchNO, SwitchNC, LimitSwitchNO, LimitSwitchNC, ContactorCoil, TimerCoilTON, TimerCoilTOF, PilotLamp
+    Motor3P, Motor3P_YD,
+    PushButtonNO, PushButtonNC, PushButtonNONC,
+    EmergencyStopNC, EmergencyStopNONC,
+    SwitchNO, SwitchNC, SwitchNONC,
+    LimitSwitchNO, LimitSwitchNC, LimitSwitchNONC,
+    ContactorCoil, TimerCoilTON, TimerCoilTOF, PilotLamp
 )
+
+
+def _offer_label_sync(comp: ElectricalComponent, old_label: str, new_label: str, parent_widget):
+    sc = comp.scene()
+    if not sc or old_label.strip().upper() == new_label.strip().upper():
+        return
+    matches = [
+        it for it in sc.items()
+        if isinstance(it, ElectricalComponent)
+        and it is not comp
+        and not getattr(it, "_is_ghost", False)
+        and it.label.strip().upper() == old_label.strip().upper()
+    ]
+    if not matches:
+        return
+    resp = QMessageBox.question(
+        parent_widget,
+        "Sincronizar Contactos",
+        f"Se encontraron {len(matches)} elemento(s) más con el identificador '{old_label}'.\n"
+        f"¿Deseas renombrarlos también a '{new_label}'?",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+    )
+    if resp == QMessageBox.StandardButton.Yes:
+        for it in matches:
+            it.label = new_label
+            it.update()
 
 
 def _synced_double_click(self, event):
     if self.is_simulating:
         return
+    view = self.scene().views()[0] if (self.scene() and self.scene().views()) else None
     old_label = self.label
+    changed = False
+
     if isinstance(self, PilotLamp):
         colores = ["verde", "rojo", "amarillo", "azul"]
         idx = colores.index(self.lamp_color) if self.lamp_color in colores else 0
         col_sel, ok_c = QInputDialog.getItem(
-            None, "Color de la Bombilla", "Selecciona el color del piloto:", colores, idx, False
+            view, "Color de la Bombilla", "Selecciona el color del piloto:", colores, idx, False
         )
-        if ok_c and col_sel:
+        if ok_c and col_sel and col_sel != self.lamp_color:
+            if view and hasattr(view, "push_undo"):
+                view.push_undo()
             self.lamp_color = col_sel
-            self.update()
+            changed = True
 
     if hasattr(self, "delay_sec"):
         new_label, ok = QInputDialog.getText(
-            None, "Renombrar Temporizador", "Identificador (ej. -KT1):", text=self.label
+            view, "Renombrar Temporizador", "Identificador (ej. -KT1):", text=self.label
         )
-        if ok and new_label.strip():
-            self.label = new_label.strip().upper()
         val, ok2 = QInputDialog.getDouble(
-            None, "Tiempo del Temporizador", "Segundos (TON/TOF):",
+            view, "Tiempo del Temporizador", "Segundos (TON/TOF):",
             value=float(self.delay_sec), min=0.5, max=3600.0, decimals=1
         )
-        if ok2:
-            self.delay_sec = val
-            self.remaining_sec = val
-        self.update()
+        if (ok and new_label.strip()) or ok2:
+            if not changed and view and hasattr(view, "push_undo"):
+                view.push_undo()
+            if ok and new_label.strip():
+                clean = new_label.strip().upper()
+                self.label = clean
+                _offer_label_sync(self, old_label, clean, view)
+            if ok2:
+                self.delay_sec = val
+                self.remaining_sec = val
+            changed = True
     else:
         new_label, ok = QInputDialog.getText(
-            None, "Renombrar Componente", "Identificador (ej. KM1, Q1, S1, F1):", text=self.label
+            view, "Renombrar Componente", "Identificador (ej. KM1, Q1, S1, F1):", text=self.label
         )
         if ok and new_label.strip():
-            self.label = new_label.strip().upper()
-            self.update()
+            clean = new_label.strip().upper()
+            if not changed and view and hasattr(view, "push_undo"):
+                view.push_undo()
+            self.label = clean
+            _offer_label_sync(self, old_label, clean, view)
+            changed = True
+
+    if changed:
+        self.update()
+        if view:
+            win = view.window()
+            if hasattr(win, "mark_dirty"):
+                win.mark_dirty()
+            if hasattr(win, "refresh_properties_panel"):
+                win.refresh_properties_panel()
+
 
 ElectricalComponent.mouseDoubleClickEvent = _synced_double_click

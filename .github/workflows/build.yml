@@ -6,9 +6,81 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión a compilar (ej. 2.0.0-beta.1)"
+        required: false
+        default: "2.0.0"
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      deb_version: ${{ steps.meta.outputs.deb_version }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      deb_mode: ${{ steps.meta.outputs.deb_mode }}
+      pkg_name: ${{ steps.meta.outputs.pkg_name }}
+      app_name: ${{ steps.meta.outputs.app_name }}
+      win_name: ${{ steps.meta.outputs.win_name }}
+      mac_dmg_name: ${{ steps.meta.outputs.mac_dmg_name }}
+      release_title: ${{ steps.meta.outputs.release_title }}
+    steps:
+      - name: Calcular metadatos de versión
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_VERSION" ]; then
+            CLEAN="${INPUT_VERSION#v}"
+            TAG="v${CLEAN}"
+          else
+            TAG="v2.0.${RUN_NUMBER}"
+          fi
+
+          VERSION="${TAG#v}"
+          DEB_VERSION="$(printf '%s' "$VERSION" | tr '-' '~')"
+
+          if printf '%s\n' "$VERSION" | grep -qiE '-(alpha|beta|rc)'; then
+            IS_PRE="true"
+            DEB_MODE="beta"
+            PKG_NAME="cade-linx-v2"
+            APP_NAME="CADe Linx v2"
+            WIN_NAME="CADe_Linx_v2_Beta_Win"
+            MAC_DMG_NAME="CADe_Linx_v2_Beta_Mac"
+            RELEASE_TITLE="CADe Linx ${TAG} (Beta — Windows, Linux .deb y macOS .dmg)"
+          else
+            IS_PRE="false"
+            DEB_MODE="stable"
+            PKG_NAME="cade-linx"
+            APP_NAME="CADe Linx"
+            WIN_NAME="CADe_Linx_Win"
+            MAC_DMG_NAME="CADe_Linx_Mac"
+            RELEASE_TITLE="CADe Linx ${TAG} (Windows, Linux .deb y macOS .dmg)"
+          fi
+
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "deb_version=${DEB_VERSION}"
+            echo "is_prerelease=${IS_PRE}"
+            echo "deb_mode=${DEB_MODE}"
+            echo "pkg_name=${PKG_NAME}"
+            echo "app_name=${APP_NAME}"
+            echo "win_name=${WIN_NAME}"
+            echo "mac_dmg_name=${MAC_DMG_NAME}"
+            echo "release_title=${RELEASE_TITLE}"
+          } >> "$GITHUB_OUTPUT"
+
   build-windows:
+    needs: [prepare]
     runs-on: windows-latest
     steps:
       - name: Clonar repositorio
@@ -28,22 +100,26 @@ jobs:
           python -c "from PIL import Image, ImageDraw; img = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle([0, 0, 255, 255], radius=48, fill='#1565C0'); d.polygon([(148,32),(64,144),(124,144),(108,224),(192,112),(132,112)], fill='#FFD600'); img.save('icon.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
       - name: Compilar ejecutable para Windows (.exe)
         run: |
-          pyinstaller --noconfirm --onefile --windowed --icon=icon.ico --add-data "icon.svg;." --name "CADe_Linx_Win" main.py
+          pyinstaller --noconfirm --onefile --windowed --icon=icon.ico --add-data "icon.svg;." --name "${{ needs.prepare.outputs.win_name }}" main.py
       - name: Subir artefacto Windows
         uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: dist/CADe_Linx_Win.exe
+          path: dist/*.exe
 
   build-linux:
+    needs: [prepare]
     runs-on: ubuntu-latest
     steps:
       - name: Clonar repositorio
         uses: actions/checkout@v4
       - name: Construir paquete instalador (.deb)
+        env:
+          DEB_VERSION: ${{ needs.prepare.outputs.deb_version }}
+          DEB_MODE: ${{ needs.prepare.outputs.deb_mode }}
         run: |
           chmod +x build_deb.sh
-          ./build_deb.sh 1.0.${{ github.run_number }}
+          ./build_deb.sh "$DEB_VERSION" "$DEB_MODE"
       - name: Subir artefacto Linux (.deb)
         uses: actions/upload-artifact@v4
         with:
@@ -51,6 +127,7 @@ jobs:
           path: dist/*.deb
 
   build-macos:
+    needs: [prepare]
     runs-on: macos-latest
     steps:
       - name: Clonar repositorio
@@ -72,20 +149,24 @@ jobs:
           for sz in 16 32 128 256 512; do sips -z $sz $sz icon_1024.png --out icon.iconset/icon_${sz}x${sz}.png; dbl=$((sz * 2)); sips -z $dbl $dbl icon_1024.png --out icon.iconset/icon_${sz}x${sz}@2x.png; done
           iconutil -c icns icon.iconset -o icon.icns
       - name: Compilar aplicacion e instalador macOS (.dmg)
+        env:
+          APP_NAME: ${{ needs.prepare.outputs.app_name }}
+          DMG_NAME: ${{ needs.prepare.outputs.mac_dmg_name }}
         run: |
-          pyinstaller --noconfirm --windowed --icon=icon.icns --add-data "icon.svg:." --name "CADe Linx" main.py
+          pyinstaller --noconfirm --windowed --icon=icon.icns --add-data "icon.svg:." --name "${APP_NAME}" main.py
           mkdir -p dmg_root
-          cp -R "dist/CADe Linx.app" dmg_root/
+          cp -R "dist/${APP_NAME}.app" dmg_root/
           ln -s /Applications dmg_root/Applications
-          hdiutil create -volname "CADe Linx" -srcfolder dmg_root -ov -format UDZO "dist/CADe_Linx_Mac.dmg"
+          hdiutil create -volname "${APP_NAME}" -srcfolder dmg_root -ov -format UDZO "dist/${DMG_NAME}.dmg"
       - name: Subir artefacto macOS (.dmg)
         uses: actions/upload-artifact@v4
         with:
           name: macos-dmg
-          path: dist/CADe_Linx_Mac.dmg
+          path: dist/*.dmg
 
   publish-release:
-    needs: [build-windows, build-linux, build-macos]
+    needs: [prepare, build-windows, build-linux, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,15 +179,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            artifacts/windows-exe/CADe_Linx_Win.exe
+            artifacts/windows-exe/*.exe
             artifacts/linux-deb/*.deb
-            artifacts/macos-dmg/CADe_Linx_Mac.dmg
-          tag_name: v1.0.${{ github.run_number }}
-          name: "CADe Linx v1.0.${{ github.run_number }} (Windows, Linux .deb y macOS .dmg)"
+            artifacts/macos-dmg/*.dmg
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: ${{ needs.prepare.outputs.release_title }}
+          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
           body: |
-            Version de **CADe Linx** compilada automaticamente para Windows, Linux y macOS:
-            - **Windows (portable):** `CADe_Linx_Win.exe`
-            - **Debian / Ubuntu / Linux Mint:** `cade-linx_1.0.${{ github.run_number }}_all.deb`
-            - **macOS (Apple Silicon / DMG):** `CADe_Linx_Mac.dmg`
+            Versión de **CADe Linx** compilada automáticamente para Windows, Linux y macOS:
+            - **Windows (portable):** `${{ needs.prepare.outputs.win_name }}.exe`
+            - **Debian / Ubuntu / Linux Mint:** `${{ needs.prepare.outputs.pkg_name }}_${{ needs.prepare.outputs.deb_version }}_all.deb`
+            - **macOS (Apple Silicon / DMG):** `${{ needs.prepare.outputs.mac_dmg_name }}.dmg`
+
+            *(Las versiones `-alpha`, `-beta` y `-rc` se publican como **Pre-release** y en Linux se instalan en paralelo como `cade-linx-v2` sin reemplazar la v1.)*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

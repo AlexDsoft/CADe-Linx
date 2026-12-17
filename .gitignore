@@ -4,3 +4,8 @@ dist/
 __pycache__/
 *.pyc
 *.spec
+dmg_root/
+icon.ico
+icon.icns
+icon.iconset/
+icon_1024.png
