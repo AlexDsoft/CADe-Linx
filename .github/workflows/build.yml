@@ -166,7 +166,7 @@ jobs:
 
   publish-release:
     needs: [prepare, build-windows, build-linux, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.prepare.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -178,6 +178,7 @@ jobs:
       - name: Publicar Release Automatica en GitHub
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: false
           files: |
             artifacts/windows-exe/*.exe
             artifacts/linux-deb/*.deb
@@ -189,7 +190,7 @@ jobs:
             Versión de **CADe Linx** compilada automáticamente para Windows, Linux y macOS:
             - **Windows (portable):** `${{ needs.prepare.outputs.win_name }}.exe`
             - **Debian / Ubuntu / Linux Mint:** `${{ needs.prepare.outputs.pkg_name }}_${{ needs.prepare.outputs.deb_version }}_all.deb`
-            - **macOS (Apple Silicon / DMG):** `${{ needs.prepare.outputs.mac_dmg_name }}.dmg`
+            - **macOS (Apple Silicon / DMG):** `${{ needs.prepare.outputs.mac_dmg_name }}.dmg` *(estado: ${{ needs.build-macos.result == 'success' && 'incluido' || 'pendiente por cola de ejecutores en GitHub' }})*
 
             *(Las versiones `-alpha`, `-beta` y `-rc` se publican como **Pre-release** y en Linux se instalan en paralelo como `cade-linx-v2` sin reemplazar la v1.)*
         env:
