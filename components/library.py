@@ -1252,29 +1252,8 @@ AUTO_NUMBER_CLASSES = (
 
 
 def _offer_label_sync(comp: ElectricalComponent, old_label: str, new_label: str, parent_widget):
-    sc = comp.scene()
-    if not sc or old_label.strip().upper() == new_label.strip().upper():
-        return
-    matches = [
-        it for it in sc.items()
-        if isinstance(it, ElectricalComponent)
-        and it is not comp
-        and not getattr(it, "_is_ghost", False)
-        and it.label.strip().upper() == old_label.strip().upper()
-    ]
-    if not matches:
-        return
-    resp = QMessageBox.question(
-        parent_widget,
-        "Sincronizar Contactos",
-        f"Se encontraron {len(matches)} elemento(s) más con el identificador '{old_label}'.\n"
-        f"¿Deseas renombrarlos también a '{new_label}'?",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-    )
-    if resp == QMessageBox.StandardButton.Yes:
-        for it in matches:
-            it.label = new_label
-            it.update()
+    # Desactivado: al renombrar un elemento solo se modifica el elemento tocado.
+    return
 
 
 def _synced_double_click(self, event):
