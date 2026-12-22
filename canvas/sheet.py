@@ -329,6 +329,8 @@ class SchematicView(QGraphicsView):
                     c_data["delay_sec"] = float(item.delay_sec)
                 if hasattr(item, "lamp_color"):
                     c_data["lamp_color"] = item.lamp_color
+                if hasattr(item, "contact_mode"):
+                    c_data["contact_mode"] = item.contact_mode
                 comps.append(c_data)
             elif isinstance(item, Wire):
                 wires.append({
@@ -382,6 +384,8 @@ class SchematicView(QGraphicsView):
                     item.remaining_sec = float(c["delay_sec"])
                 if "lamp_color" in c:
                     item.lamp_color = c["lamp_color"]
+                if "contact_mode" in c and hasattr(item, "set_contact_mode"):
+                    item.set_contact_mode(c["contact_mode"])
                 self.scene().addItem(item)
                 item.setSelected(True)
                 self.scene().ensure_margin_for_point(new_pos)

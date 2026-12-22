@@ -7,7 +7,7 @@ import components.library as _lib
 COMP_CLASSES = {
     _name: _cls
     for _name, _cls in inspect.getmembers(_lib, inspect.isclass)
-    if issubclass(_cls, ElectricalComponent) and _cls is not ElectricalComponent
+    if issubclass(_cls, ElectricalComponent) and _cls is not ElectricalComponent and not _name.startswith("_")
 }
 
 
@@ -39,6 +39,8 @@ def serialize_scene_to_dict(scene) -> dict:
                 comp_data["delay_sec"] = float(item.delay_sec)
             if hasattr(item, "lamp_color"):
                 comp_data["lamp_color"] = item.lamp_color
+            if hasattr(item, "contact_mode"):
+                comp_data["contact_mode"] = item.contact_mode
             data["components"].append(comp_data)
         elif isinstance(item, Wire):
             data["wires"].append({
@@ -111,6 +113,8 @@ def restore_scene_from_dict(scene, data: dict):
                     pass
             if "lamp_color" in c:
                 item.lamp_color = str(c["lamp_color"])
+            if "contact_mode" in c and hasattr(item, "set_contact_mode"):
+                item.set_contact_mode(str(c["contact_mode"]))
             scene.addItem(item)
 
     for w_data in data.get("wires", []):

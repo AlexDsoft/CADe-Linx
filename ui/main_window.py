@@ -33,7 +33,8 @@ from components.library import (
     TimerContactTON_NO, TimerContactTON_NC, TimerContactTON_NONC,
     TimerContactTOF_NO, TimerContactTOF_NC, TimerContactTOF_NONC,
     PilotLamp, LimitSwitchNO, LimitSwitchNC, LimitSwitchNONC,
-    TerminalBlock, _offer_label_sync
+    TerminalBlock, Breaker2P, Buzzer, Selector3Pos,
+    PressureSwitch, Thermostat, LevelSwitch, _offer_label_sync
 )
 from engine.simulator import CircuitSimulator
 from engine.storage import save_schematic, load_schematic
@@ -105,6 +106,7 @@ class MainWindow(QMainWindow):
             ("Protecciones", "cat_protection", [
                 ("Fusible 1P", "Fusible monopolar (F)", Fuse1P, "fuse proteccion cortocircuito"),
                 ("Disyuntor 1P", "Magnetotérmico 1P (Q)", Breaker1P, "qf pia magnetotermico disyuntor"),
+                ("Disyuntor 2P", "Magnetotérmico 2P (Q)", Breaker2P, "qf pia bipolar 2p monofasico magnetotermico disyuntor"),
                 ("Disyuntor 3P", "Magnetotérmico 3P (Q)", Breaker3P, "qf pia trifasico magnetotermico disyuntor"),
                 ("Relé térmico", "Relé térmico trifásico (F)", ThermalRelay3P, "f1 sobrecarga bimetallico"),
             ]),
@@ -123,6 +125,7 @@ class MainWindow(QMainWindow):
                 ("Interr. NA", "Interruptor mantenido NA (13-14)", SwitchNO, "palanca selector na no"),
                 ("Interr. NC", "Interruptor mantenido NC (11-12)", SwitchNC, "palanca selector nc"),
                 ("Interr. NA+NC", "Interruptor doble mantenido NA+NC (13-14 / 21-22)", SwitchNONC, "palanca selector doble nonc"),
+                ("Selector 1-0-2", "Selector rotativo 3 posiciones Man-0-Aut (11-12-14)", Selector3Pos, "selector man aut 1-0-2 3 posiciones conmutador"),
                 ("Levas I-0-D", "Conmutador rotativo inversor (I-0-D)", CamSwitchI0D, "selector inversion giro"),
                 ("Levas 0-Y-Δ", "Conmutador estrella-triángulo (0-Y-Δ)", CamSwitch0YD, "selector estrella triangulo"),
             ]),
@@ -146,11 +149,15 @@ class MainWindow(QMainWindow):
             ]),
             ("Señalización", "cat_lamps", [
                 ("Piloto H", "Piloto luminoso configurable (H)", PilotLamp, "bombilla lampara verde rojo amarillo azul"),
+                ("Zumbador H", "Zumbador / sirena acústica (X1-X2)", Buzzer, "zumbador sirena alarma acustica timbre h"),
             ]),
-            ("Finales de carrera", "cat_limits", [
+            ("Captadores y finales", "cat_limits", [
                 ("Final NA", "Final de carrera NA (13-14)", LimitSwitchNO, "bg1 rodillo sensor na no"),
                 ("Final NC", "Final de carrera NC (11-12)", LimitSwitchNC, "bg2 rodillo sensor nc"),
                 ("Final NA+NC", "Final de carrera doble NA+NC (13-14 / 21-22)", LimitSwitchNONC, "bg1 rodillo sensor doble nonc"),
+                ("Presostato", "Presostato configurable NA/NC (B)", PressureSwitch, "presostato presion sensor na nc configurable b"),
+                ("Termostato", "Termostato configurable NA/NC (B)", Thermostat, "termostato temperatura sensor na nc configurable b"),
+                ("Nivel / Boya", "Detector de nivel configurable NA/NC (B)", LevelSwitch, "boya nivel deposito sensor na nc configurable b"),
             ]),
             ("Conexiones", "cat_conn", [
                 ("Borne X", "Borne de paso numerado (1-2)", TerminalBlock, "regleta bornera x"),
@@ -699,6 +706,12 @@ class MainWindow(QMainWindow):
             min_y = min(min_y, -32.0)
         elif name == "Breaker1P":
             min_x = min(min_x, -28.0)
+        elif name == "Breaker2P":
+            min_x = min(min_x, -36.0)
+        elif name == "Buzzer":
+            max_x = max(max_x, 26.0)
+        elif name in ("PressureSwitch", "Thermostat", "LevelSwitch"):
+            min_x = min(min_x, -32.0)
         elif name in ("Breaker3P", "ThermalRelay3P"):
             min_x = min(min_x, -46.0)
         elif name == "Motor3P":
@@ -721,7 +734,7 @@ class MainWindow(QMainWindow):
             min_x = min(min_x, -24.0)
         elif name in ("TimerCoilTON", "TimerCoilTOF"):
             max_x = max(max_x, 58.0)
-        elif name == "CamSwitchI0D":
+        elif name in ("CamSwitchI0D", "Selector3Pos"):
             min_x = min(min_x, -30.0)
             max_x = max(max_x, 30.0)
         elif name == "CamSwitch0YD":
@@ -1382,6 +1395,12 @@ class MainWindow(QMainWindow):
         fc.addRow("Posición:", self.prop_comp_pos)
         fc.addRow(self.lbl_prop_delay, self.prop_comp_delay)
         fc.addRow(self.lbl_prop_lamp, self.prop_comp_lamp)
+        self.lbl_prop_mode = QLabel("Contacto:")
+        self.prop_comp_mode = QComboBox()
+        self.prop_comp_mode.addItem("NA (13-14)", "NO")
+        self.prop_comp_mode.addItem("NC (11-12)", "NC")
+        self.prop_comp_mode.currentIndexChanged.connect(self._apply_comp_props)
+        fc.addRow(self.lbl_prop_mode, self.prop_comp_mode)
         fc.addRow(btn_apply_comp)
         lay.addWidget(self.grp_prop_comp)
 
@@ -1483,6 +1502,13 @@ class MainWindow(QMainWindow):
                         idx = self.prop_comp_lamp.findText(it.lamp_color)
                         if idx >= 0:
                             self.prop_comp_lamp.setCurrentIndex(idx)
+                    has_mode = hasattr(it, "contact_mode")
+                    self.lbl_prop_mode.setVisible(has_mode)
+                    self.prop_comp_mode.setVisible(has_mode)
+                    if has_mode:
+                        idx_m = self.prop_comp_mode.findData(it.contact_mode)
+                        if idx_m >= 0:
+                            self.prop_comp_mode.setCurrentIndex(idx_m)
                 elif isinstance(it, Wire):
                     self.grp_prop_wire.setVisible(True)
                     w_names = {"PHASE": "Fase (L)", "NEUTRAL": "Neutro (N)", "PE": "Tierra (PE)"}
@@ -1537,6 +1563,14 @@ class MainWindow(QMainWindow):
                 if not changed:
                     tab.view.push_undo()
                 comp.lamp_color = col
+                changed = True
+
+        if hasattr(comp, "contact_mode"):
+            mode = self.prop_comp_mode.currentData()
+            if mode and mode != comp.contact_mode:
+                if not changed:
+                    tab.view.push_undo()
+                comp.set_contact_mode(mode)
                 changed = True
 
         if changed:

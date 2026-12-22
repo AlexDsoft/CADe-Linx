@@ -1239,15 +1239,226 @@ def get_next_available_label(scene, base_label: str) -> str:
     return f"{prefix}{num}"
 
 
+
+# ==========================================
+# 9. LOTE 1: MAGNETOTÉRMICO 2P, ZUMBADOR, SELECTOR 1-0-2 Y CAPTADORES
+# ==========================================
+class Breaker2P(ElectricalComponent):
+    def __init__(self, label: str = "Q1"):
+        super().__init__(label)
+        for idx, x in enumerate((-10, 10)):
+            self.add_terminal(str(idx * 2 + 1), x, -30)
+            self.add_terminal(str(idx * 2 + 2), x, 30)
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            self.active_state = not self.active_state
+            _sync_same_label_items(self)
+            self.update()
+            return
+        super().mousePressEvent(event)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        col = QColor("#CC0000") if self.active_state else QColor("#111111")
+        painter.setPen(QPen(col, 2.0))
+        for x in (-10, 10):
+            painter.drawLine(x, -30, x, -12)
+            painter.drawLine(x, 12, x, 30)
+            painter.drawLine(x - 3, -15, x + 3, -9)
+            painter.drawLine(x - 3, -9, x + 3, -15)
+            if self.active_state:
+                painter.drawLine(x, 12, x, -12)
+            else:
+                painter.drawLine(x, 12, x - 10, -10)
+        painter.setPen(QPen(QColor("#333333"), 1.2, Qt.PenStyle.DashLine))
+        painter.drawLine(-20, 0, 10 if self.active_state else 5, 0)
+        painter.setPen(QPen(QColor("#111111"), 1.4))
+        painter.setBrush(QBrush(QColor("#FFFFFF")))
+        painter.drawRect(-34, -12, 14, 24)
+        painter.drawLine(-34, 0, -20, 0)
+        painter.drawLine(-30, -6, -27, -6)
+        painter.drawLine(-27, -6, -27, -9)
+        painter.drawLine(-27, -9, -24, -9)
+        painter.setFont(_px_font(6, True))
+        painter.drawText(QPointF(-32, 9), "I>")
+        self.draw_terminals_and_label(painter, QPointF(-58, 5))
+
+    def internal_connections(self):
+        if not self.active_state:
+            return []
+        return [
+            (self.terminals[0], self.terminals[1]),
+            (self.terminals[2], self.terminals[3]),
+        ]
+
+
+class Buzzer(ElectricalComponent):
+    def __init__(self, label: str = "H1"):
+        super().__init__(label)
+        self.add_terminal("X1", 0, -30)
+        self.add_terminal("X2", 0, 30)
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen_col = QColor("#E65100") if self.energized else QColor("#111111")
+        fill_col = QColor("#FFB300") if self.energized else QColor("#ECEFF1")
+        painter.setPen(QPen(pen_col, 2.0))
+        painter.drawLine(0, -30, 0, -14)
+        painter.drawLine(0, 14, 0, 30)
+        painter.setBrush(QBrush(fill_col))
+        painter.drawPie(QRectF(-12, -14, 24, 28), -90 * 16, 180 * 16)
+        if self.energized:
+            painter.setBrush(QBrush())
+            painter.setPen(QPen(QColor("#E65100"), 1.6))
+            painter.drawArc(QRectF(-18, -18, 36, 36), -40 * 16, 80 * 16)
+            painter.drawArc(QRectF(-24, -24, 48, 48), -40 * 16, 80 * 16)
+        self.draw_terminals_and_label(painter, QPointF(-42, 5))
+
+
+class Selector3Pos(ElectricalComponent):
+    def __init__(self, label: str = "S1"):
+        super().__init__(label)
+        self.pos_idx = 0
+        self.t_com = self.add_terminal("11", 0, -30)
+        self.t_pos1 = self.add_terminal("12", -20, 30)
+        self.t_pos2 = self.add_terminal("14", 20, 30)
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            self.pos_idx = (self.pos_idx + 1) % 3
+            self.update()
+            return
+        super().mousePressEvent(event)
+
+    def internal_connections(self):
+        if self.pos_idx == 1:
+            return [(self.t_com, self.t_pos1)]
+        if self.pos_idx == 2:
+            return [(self.t_com, self.t_pos2)]
+        return []
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bg = ("#F5F5F5", "#E8F5E9", "#E3F2FD")[self.pos_idx]
+        active_col = (QColor("#111111"), QColor("#009900"), QColor("#1565C0"))[self.pos_idx]
+
+        painter.setPen(QPen(QColor("#555555"), 1.2, Qt.PenStyle.DashLine))
+        painter.setBrush(QBrush(QColor(bg)))
+        painter.drawRect(QRectF(-28, -18, 56, 36))
+
+        painter.setPen(QPen(QColor("#111111"), 2.0))
+        painter.drawLine(0, -30, 0, -10)
+        painter.drawLine(-20, 8, -20, 30)
+        painter.drawLine(20, 8, 20, 30)
+
+        painter.setBrush(QBrush(QColor("#111111")))
+        painter.drawEllipse(QPointF(0, -10), 2.3, 2.3)
+        painter.drawEllipse(QPointF(-20, 8), 2.3, 2.3)
+        painter.drawEllipse(QPointF(20, 8), 2.3, 2.3)
+
+        target = ((0, 3), (-20, 8), (20, 8))[self.pos_idx]
+        painter.setPen(QPen(active_col, 2.2))
+        painter.drawLine(0, -10, target[0], target[1])
+
+        painter.setFont(_px_font(7, True))
+        painter.setPen(QPen(QColor("#009900") if self.pos_idx == 1 else QColor("#666666")))
+        painter.drawText(QRectF(-27, -16, 14, 11), Qt.AlignmentFlag.AlignCenter, "1")
+        painter.setPen(QPen(QColor("#111111") if self.pos_idx == 0 else QColor("#666666")))
+        painter.drawText(QRectF(-8, 4, 16, 12), Qt.AlignmentFlag.AlignCenter, "0")
+        painter.setPen(QPen(QColor("#1565C0") if self.pos_idx == 2 else QColor("#666666")))
+        painter.drawText(QRectF(13, -16, 14, 11), Qt.AlignmentFlag.AlignCenter, "2")
+
+        self.draw_terminals_and_label(painter, QPointF(-58, 4))
+
+
+class _SensorSwitchBase(ElectricalComponent):
+    def __init__(self, label: str = "B1", contact_mode: str = "NO"):
+        super().__init__(label)
+        self.contact_mode = "NO"
+        self.add_terminal("13", 0, -30)
+        self.add_terminal("14", 0, 30)
+        self.set_contact_mode(contact_mode)
+
+    def set_contact_mode(self, mode: str):
+        m = "NC" if str(mode).strip().upper() in ("NC", "NF") else "NO"
+        self.contact_mode = m
+        if len(self.terminals) >= 2:
+            if m == "NC":
+                self.terminals[0].name = "11"
+                self.terminals[1].name = "12"
+            else:
+                self.terminals[0].name = "13"
+                self.terminals[1].name = "14"
+        self.update()
+
+    def mousePressEvent(self, event):
+        if self.is_simulating and event.button() == Qt.MouseButton.LeftButton:
+            self.active_state = not self.active_state
+            _sync_same_label_items(self)
+            self.update()
+            return
+        super().mousePressEvent(event)
+
+    def internal_connections(self):
+        closed = (not self.active_state) if self.contact_mode == "NC" else self.active_state
+        return [(self.terminals[0], self.terminals[1])] if closed else []
+
+    def _draw_actuator(self, painter: QPainter, col: QColor):
+        raise NotImplementedError
+
+    def paint(self, painter: QPainter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.contact_mode == "NC":
+            col = QColor("#CC0000") if self.active_state else QColor("#111111")
+            mid_x = _draw_nc_contact(painter, self.active_state, col)
+        else:
+            col = QColor("#009900") if self.active_state else QColor("#111111")
+            mid_x = _draw_no_contact(painter, self.active_state, col)
+        _draw_mech_link(painter, -14, mid_x)
+        self._draw_actuator(painter, col)
+        self.draw_terminals_and_label(painter, QPointF(-54, 5))
+
+
+class PressureSwitch(_SensorSwitchBase):
+    def _draw_actuator(self, painter: QPainter, col: QColor):
+        painter.setPen(QPen(col, 1.6))
+        painter.setBrush(QBrush(QColor("#FFFFFF")))
+        painter.drawRect(QRectF(-28, -7, 14, 14))
+        painter.setFont(_px_font(8, True))
+        painter.drawText(QRectF(-28, -7, 14, 14), Qt.AlignmentFlag.AlignCenter, "P")
+
+
+class Thermostat(_SensorSwitchBase):
+    def _draw_actuator(self, painter: QPainter, col: QColor):
+        painter.setPen(QPen(col, 1.6))
+        painter.setBrush(QBrush(QColor("#FFFFFF")))
+        painter.drawRect(QRectF(-28, -7, 14, 14))
+        painter.setFont(_px_font(8, True))
+        painter.drawText(QRectF(-28, -7, 14, 14), Qt.AlignmentFlag.AlignCenter, "θ")
+
+
+class LevelSwitch(_SensorSwitchBase):
+    def _draw_actuator(self, painter: QPainter, col: QColor):
+        painter.setPen(QPen(col, 1.6))
+        painter.drawLine(-17, 0, -14, 0)
+        painter.drawLine(-30, 0, -27, 0)
+        painter.setBrush(QBrush(QColor("#FFFFFF")))
+        painter.drawEllipse(QPointF(-22, 0), 5, 5)
+        painter.setBrush(QBrush(QColor("#29B6F6") if self.active_state else QColor("#90CAF9")))
+        painter.drawPie(QRectF(-27, -5, 10, 10), -180 * 16, 180 * 16)
+
+
 AUTO_NUMBER_CLASSES = (
     CamSwitchI0D, CamSwitch0YD, TerminalBlock,
-    Fuse1P, Breaker1P, Breaker3P, Contactor3P, ThermalRelay3P,
+    Fuse1P, Breaker1P, Breaker2P, Breaker3P, Contactor3P, ThermalRelay3P,
     Motor3P, Motor3P_YD,
     PushButtonNO, PushButtonNC, PushButtonNONC,
     EmergencyStopNC, EmergencyStopNONC,
-    SwitchNO, SwitchNC, SwitchNONC,
+    SwitchNO, SwitchNC, SwitchNONC, Selector3Pos,
     LimitSwitchNO, LimitSwitchNC, LimitSwitchNONC,
-    ContactorCoil, TimerCoilTON, TimerCoilTOF, PilotLamp
+    PressureSwitch, Thermostat, LevelSwitch,
+    ContactorCoil, TimerCoilTON, TimerCoilTOF, PilotLamp, Buzzer
 )
 
 
@@ -1274,6 +1485,20 @@ def _synced_double_click(self, event):
                 view.push_undo()
             self.lamp_color = col_sel
             changed = True
+
+    if hasattr(self, "contact_mode"):
+        opciones = ["NA (13-14)", "NC (11-12)"]
+        idx = 1 if self.contact_mode == "NC" else 0
+        modo_sel, ok_m = QInputDialog.getItem(
+            view, "Tipo de Contacto", "Selecciona la configuración del contacto:", opciones, idx, False
+        )
+        if ok_m and modo_sel:
+            new_mode = "NC" if modo_sel.startswith("NC") else "NO"
+            if new_mode != self.contact_mode:
+                if view and hasattr(view, "push_undo"):
+                    view.push_undo()
+                self.set_contact_mode(new_mode)
+                changed = True
 
     if hasattr(self, "delay_sec"):
         new_label, ok = QInputDialog.getText(

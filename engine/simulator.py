@@ -7,7 +7,7 @@ from components.library import (
     ContactorCoil, TimerCoilTON, TimerCoilTOF,
     TimerContactTON_NO, TimerContactTON_NC, TimerContactTON_NONC,
     TimerContactTOF_NO, TimerContactTOF_NC, TimerContactTOF_NONC,
-    PilotLamp
+    PilotLamp, Buzzer
 )
 
 
@@ -152,7 +152,7 @@ class CircuitSimulator:
         active_tof = set()
 
         for c in comps:
-            if isinstance(c, (ContactorCoil, PilotLamp)):
+            if isinstance(c, (ContactorCoil, PilotLamp, Buzzer)):
                 p1 = c.terminals[0].potential
                 p2 = c.terminals[1].potential
                 has_diff = (
