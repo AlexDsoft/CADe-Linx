@@ -55,11 +55,11 @@ def test_derivacion_en_t_se_considera_union_electrica():
 def test_tipo_no_soportado_no_se_ignora_silenciosamente():
     data = {
         "components": [source(), {
-            "type": "Motor3P", "label": "M1", "x": 300, "y": 200,
+            "type": "Motor3P_YD", "label": "M1", "x": 300, "y": 200,
         }],
         "wires": [],
     }
-    with pytest.raises(UnsupportedComponentError, match="Motor3P"):
+    with pytest.raises(UnsupportedComponentError, match="Motor3P_YD"):
         adapt_cade(data)
 
 
