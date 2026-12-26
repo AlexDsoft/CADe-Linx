@@ -93,6 +93,7 @@ class Snapshot:
         default_factory=dict
     )
     running_motors: frozenset[str] = field(default_factory=frozenset)
+    motor_directions: Mapping[str, str] = field(default_factory=dict)
 
 
 class DigitalSimulator:
@@ -217,8 +218,9 @@ class DigitalSimulator:
 
     def _motor_status(
         self, potentials: Mapping[str, frozenset[tuple[str, str]]]
-    ) -> tuple[set[str], list[Diagnostic]]:
+    ) -> tuple[set[str], list[Diagnostic], dict[str, str]]:
         running: set[str] = set()
+        directions: dict[str, str] = {}
         diagnostics: list[Diagnostic] = []
         for motor in self.circuit.motors:
             connected = [
@@ -238,12 +240,22 @@ class DigitalSimulator:
                 and {token[1] for token in phases} == {"L1", "L2", "L3"}
             ):
                 running.add(motor.id)
+                order = tuple(token[1] for token in phases)
+                # Secuencia directa: permutaciones cíclicas de L1,L2,L3.
+                # Intercambiar dos fases invierte el sentido de giro.
+                directions[motor.id] = (
+                    "DIRECTA" if order in (
+                        ("L1", "L2", "L3"),
+                        ("L2", "L3", "L1"),
+                        ("L3", "L1", "L2"),
+                    ) else "INVERSA"
+                )
             else:
                 diagnostics.append(Diagnostic(
                     "INVALID_MOTOR_PHASES",
                     f"{motor.id}: las tres fases deben ser distintas y de una misma fuente",
                 ))
-        return running, diagnostics
+        return running, diagnostics, directions
 
     def step(self, inputs: Mapping[str, bool] | None = None) -> Snapshot:
         """Resuelve los cambios de contactos/bobinas hasta converger.
@@ -311,7 +323,7 @@ class DigitalSimulator:
 
             if updated == current:
                 self._coils = updated
-                motors_running, motor_errors = self._motor_status(potentials)
+                motors_running, motor_errors, motor_directions = self._motor_status(potentials)
                 return Snapshot(
                     energized_coils=frozenset(k for k, v in updated.items() if v),
                     closed_contacts=closed,
@@ -320,6 +332,7 @@ class DigitalSimulator:
                     stable=True,
                     potentials=potentials,
                     running_motors=frozenset(motors_running),
+                    motor_directions=motor_directions,
                 )
             current = updated
 
