@@ -1,7 +1,8 @@
 """Adaptador estricto del JSON .cade a la netlist digital, independiente de Qt.
 
-Alcance inicial: mando monofásico (fuente L/N, pulsadores, selectores
-simples, auxiliares, bobinas, pilotos y fusibles monopolares).
+Alcance: mando monofásico y arranque directo de fuerza trifásica con
+fuentes, contactores 3P, relé térmico, motor 3P y auxiliares NC/NA.
+No incluye modelos de corriente, protecciones reales o temporizadores.
 
 Las coordenadas se ajustan a la malla de 5 px utilizada por el motor
 heredado. Un extremo en mitad de otro segmento forma una derivación T;
@@ -15,7 +16,7 @@ from math import isfinite
 from typing import Mapping
 
 from engine.digital_core import (
-    Circuit, Coil, Contact, VoltageSource, Wire,
+    Circuit, Coil, Contact, Motor3P, VoltageSource, VoltageSource3P, Wire,
 )
 
 
@@ -38,12 +39,25 @@ class AdaptedCircuit:
 
 _TERMINALS = {
     "PowerSupply1P": {"L": (-10, 20), "N": (10, 20)},
+    "PowerSupply3P": {"L1": (-20, 20), "L2": (0, 20), "L3": (20, 20)},
+    "PowerSupply3PN": {"L1": (-30, 20), "L2": (-10, 20),
+                       "L3": (10, 20), "N": (30, 20), "PE": (50, 20)},
     "PushButtonNO": {"13": (0, -30), "14": (0, 30)},
     "PushButtonNC": {"11": (0, -30), "12": (0, 30)},
     "SwitchNO": {"13": (0, -30), "14": (0, 30)},
     "SwitchNC": {"11": (0, -30), "12": (0, 30)},
     "AuxContactNO": {"13": (0, -30), "14": (0, 30)},
     "AuxContactNC": {"21": (0, -30), "22": (0, 30)},
+    "AuxThermalNC": {"95": (0, -30), "96": (0, 30)},
+    "AuxThermalNO": {"97": (0, -30), "98": (0, 30)},
+    "Contactor3P": {"1": (-20, -30), "2": (-20, 30),
+                    "3": (0, -30), "4": (0, 30),
+                    "5": (20, -30), "6": (20, 30)},
+    "ThermalRelay3P": {"1": (-20, -30), "2": (-20, 30),
+                       "3": (0, -30), "4": (0, 30),
+                       "5": (20, -30), "6": (20, 30)},
+    "Motor3P": {"U1": (-20, -30), "V1": (0, -30),
+                "W1": (20, -30), "PE": (30, 5)},
     "ContactorCoil": {"A1": (0, -30), "A2": (0, 30)},
     "PilotLamp": {"X1": (0, -30), "X2": (0, 30)},
     "Fuse1P": {"1": (0, -30), "2": (0, 30)},
@@ -97,17 +111,22 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
     })
     if unsupported:
         raise UnsupportedComponentError(
-            "Componentes todavía no compatibles con la netlist monofásica: "
+            "Componentes todavía no compatibles con la netlist experimental: "
             + ", ".join(unsupported)
         )
 
     wires: list[Wire] = []
     sources: list[VoltageSource] = []
+    three_phase_sources: list[VoltageSource3P] = []
     contacts: list[Contact] = []
     coils: list[Coil] = []
+    motors: list[Motor3P] = []
     inputs: dict[str, str] = {}
     loads: dict[str, str] = {}
     used_coils: set[str] = set()
+    used_motors: set[str] = set()
+    used_thermals: set[str] = set()
+    referenced_thermals: set[str] = set()
     known_terminals: set[tuple[int, int]] = set()
     geom_segments: list[tuple[tuple[int, int], tuple[int, int]]] = []
 
@@ -129,6 +148,11 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
             sources.append(VoltageSource(
                 f"SUPPLY{index}", tids["L"], tids["N"], 230.0
             ))
+        elif kind in ("PowerSupply3P", "PowerSupply3PN"):
+            three_phase_sources.append(VoltageSource3P(
+                f"SUPPLY{index}", tids["L1"], tids["L2"], tids["L3"],
+                tids.get("N"), tids.get("PE"),
+            ))
         elif kind in ("PushButtonNO", "PushButtonNC", "SwitchNO", "SwitchNC"):
             if label in inputs:
                 raise CadeAdapterError(f"Entrada duplicada: {label}")
@@ -147,6 +171,34 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
                 f"CONTACT{index}", tids[a], tids[b], label,
                 control_kind="coil", normally_closed=nc,
             ))
+        elif kind in ("AuxThermalNC", "AuxThermalNO"):
+            nc = kind.endswith("NC")
+            referenced_thermals.add(label)
+            a, b = ("95", "96") if nc else ("97", "98")
+            contacts.append(Contact(
+                f"CONTACT{index}", tids[a], tids[b], label,
+                normally_closed=nc,
+            ))
+        elif kind == "Contactor3P":
+            for a, b in (("1", "2"), ("3", "4"), ("5", "6")):
+                contacts.append(Contact(
+                    f"CONTACT{index}:{a}-{b}", tids[a], tids[b], label,
+                    control_kind="coil",
+                ))
+        elif kind == "ThermalRelay3P":
+            if label in used_thermals or label in inputs:
+                raise CadeAdapterError(f"Relé térmico repetido: {label}")
+            used_thermals.add(label)
+            inputs[label] = label  # F1 representa el disparo manual del térmico.
+            # En CADe-Linx los polos del térmico siguen conductores incluso
+            # cuando dispara. El auxiliar 95-96 abre el circuito de mando.
+            for a, b in (("1", "2"), ("3", "4"), ("5", "6")):
+                wires.append(Wire(tids[a], tids[b]))
+        elif kind == "Motor3P":
+            if label in used_motors:
+                raise CadeAdapterError(f"Motor repetido: {label}")
+            used_motors.add(label)
+            motors.append(Motor3P(label, tids["U1"], tids["V1"], tids["W1"]))
         elif kind == "ContactorCoil":
             if label in used_coils:
                 raise CadeAdapterError(f"Bobina repetida: {label}")
@@ -160,6 +212,12 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
             coils.append(Coil(load_id, tids["X1"], tids["X2"], 230.0))
         elif kind == "Fuse1P":
             wires.append(Wire(tids["1"], tids["2"]))
+
+    if referenced_thermals - used_thermals:
+        raise CadeAdapterError(
+            "Auxiliar térmico sin relé asociado: "
+            + ", ".join(sorted(referenced_thermals - used_thermals))
+        )
 
     for index, item in enumerate(segments):
         if not isinstance(item, dict):
@@ -186,6 +244,8 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
         circuit=Circuit(
             wires=tuple(wires), sources=tuple(sources),
             contacts=tuple(contacts), coils=tuple(coils),
+            three_phase_sources=tuple(three_phase_sources),
+            motors=tuple(motors),
         ),
         input_ids=inputs,
         load_ids=loads,
