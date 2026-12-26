@@ -27,6 +27,28 @@ class VoltageSource:
 
 
 @dataclass(frozen=True)
+class VoltageSource3P:
+    """Fuente trifásica ideal: L1/L2/L3 y neutro opcional."""
+    id: str
+    l1: str
+    l2: str
+    l3: str
+    n: str | None = None
+    pe: str | None = None
+    phase_voltage: float = 230.0
+    line_voltage: float = 400.0
+
+
+@dataclass(frozen=True)
+class Motor3P:
+    """Carga trifásica observada: no une entre sí las fases."""
+    id: str
+    u1: str
+    v1: str
+    w1: str
+
+
+@dataclass(frozen=True)
 class Contact:
     id: str
     a: str
@@ -50,6 +72,8 @@ class Circuit:
     sources: tuple[VoltageSource, ...] = ()
     contacts: tuple[Contact, ...] = ()
     coils: tuple[Coil, ...] = ()
+    three_phase_sources: tuple[VoltageSource3P, ...] = ()
+    motors: tuple[Motor3P, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -68,6 +92,7 @@ class Snapshot:
     potentials: Mapping[str, frozenset[tuple[str, str]]] = field(
         default_factory=dict
     )
+    running_motors: frozenset[str] = field(default_factory=frozenset)
 
 
 class DigitalSimulator:
@@ -78,12 +103,16 @@ class DigitalSimulator:
             raise ValueError("max_iterations debe ser al menos 1")
         self.circuit = circuit
         self.max_iterations = max_iterations
-        self._sources = {source.id: source for source in circuit.sources}
-        if len(self._sources) != len(circuit.sources):
+        all_sources = circuit.sources + circuit.three_phase_sources
+        self._sources = {source.id: source for source in all_sources}
+        if len(self._sources) != len(all_sources):
             raise ValueError("Identificadores de fuente duplicados")
         ids = [coil.id for coil in circuit.coils]
         if len(set(ids)) != len(ids):
             raise ValueError("Identificadores de bobina duplicados")
+        mids = [motor.id for motor in circuit.motors]
+        if len(set(mids)) != len(mids):
+            raise ValueError("Identificadores de motor duplicados")
         cids = [contact.id for contact in circuit.contacts]
         if len(set(cids)) != len(cids):
             raise ValueError("Identificadores de contacto duplicados")
@@ -119,6 +148,14 @@ class DigitalSimulator:
             nodes.update((coil.a1, coil.a2))
         for source in self.circuit.sources:
             nodes.update((source.l, source.n))
+        for source in self.circuit.three_phase_sources:
+            nodes.update((source.l1, source.l2, source.l3))
+            if source.n is not None:
+                nodes.add(source.n)
+            if source.pe is not None:
+                nodes.add(source.pe)
+        for motor in self.circuit.motors:
+            nodes.update((motor.u1, motor.v1, motor.w1))
 
         parent = {node: node for node in nodes}
 
@@ -143,6 +180,13 @@ class DigitalSimulator:
         for source in self.circuit.sources:
             potential_by_root.setdefault(find(source.l), set()).add((source.id, "L"))
             potential_by_root.setdefault(find(source.n), set()).add((source.id, "N"))
+        for source in self.circuit.three_phase_sources:
+            for node, phase in (
+                (source.l1, "L1"), (source.l2, "L2"), (source.l3, "L3"),
+                (source.n, "N"), (source.pe, "PE"),
+            ):
+                if node is not None:
+                    potential_by_root.setdefault(find(node), set()).add((source.id, phase))
 
         potentials = {
             node: frozenset(potential_by_root.get(find(node), set()))
@@ -159,9 +203,47 @@ class DigitalSimulator:
         if len(a) != 1 or len(b) != 1:
             return None
         pa, pb = next(iter(a)), next(iter(b))
-        if pa[0] != pb[0] or {pa[1], pb[1]} != {"L", "N"}:
+        if pa[0] != pb[0]:
             return None
-        return self._sources[pa[0]].voltage
+        source = self._sources[pa[0]]
+        phases = {pa[1], pb[1]}
+        if isinstance(source, VoltageSource):
+            return source.voltage if phases == {"L", "N"} else None
+        if "N" in phases and len(phases & {"L1", "L2", "L3"}) == 1:
+            return source.phase_voltage
+        if len(phases & {"L1", "L2", "L3"}) == 2:
+            return source.line_voltage
+        return None
+
+    def _motor_status(
+        self, potentials: Mapping[str, frozenset[tuple[str, str]]]
+    ) -> tuple[set[str], list[Diagnostic]]:
+        running: set[str] = set()
+        diagnostics: list[Diagnostic] = []
+        for motor in self.circuit.motors:
+            connected = [
+                potentials.get(node, frozenset())
+                for node in (motor.u1, motor.v1, motor.w1)
+            ]
+            if not any(connected):
+                continue  # Motor completamente desconectado.
+            if not all(len(phase) == 1 for phase in connected):
+                diagnostics.append(Diagnostic(
+                    "PHASE_LOSS", f"{motor.id}: falta alguna fase de alimentación"
+                ))
+                continue
+            phases = [next(iter(phase)) for phase in connected]
+            if (
+                len({token[0] for token in phases}) == 1
+                and {token[1] for token in phases} == {"L1", "L2", "L3"}
+            ):
+                running.add(motor.id)
+            else:
+                diagnostics.append(Diagnostic(
+                    "INVALID_MOTOR_PHASES",
+                    f"{motor.id}: las tres fases deben ser distintas y de una misma fuente",
+                ))
+        return running, diagnostics
 
     def step(self, inputs: Mapping[str, bool] | None = None) -> Snapshot:
         """Resuelve los cambios de contactos/bobinas hasta converger.
@@ -229,13 +311,15 @@ class DigitalSimulator:
 
             if updated == current:
                 self._coils = updated
+                motors_running, motor_errors = self._motor_status(potentials)
                 return Snapshot(
                     energized_coils=frozenset(k for k, v in updated.items() if v),
                     closed_contacts=closed,
-                    diagnostics=tuple(errors),
+                    diagnostics=tuple(errors + motor_errors),
                     iterations=iteration,
                     stable=True,
                     potentials=potentials,
+                    running_motors=frozenset(motors_running),
                 )
             current = updated
 
