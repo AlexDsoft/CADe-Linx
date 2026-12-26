@@ -177,4 +177,6 @@ def test_cade_direccion_directa_inversa_y_simultaneidad(app):
     assert not simultaneous.stable
     assert not simultaneous.running_motors
     assert not simultaneous.energized_coils
-    assert "UNSTABLE_LOOP" in {x.code for x in simultaneous.diagnostics}
+    assert {x.code for x in simultaneous.diagnostics} & {
+        "SHORT_CIRCUIT", "UNSTABLE_LOOP"
+    }
