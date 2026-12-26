@@ -24,7 +24,9 @@ El adaptador admite **mando monofásico y arranque directo trifásico**:
   (230 V fase-neutro y 400 V entre fases);
 - pulsadores e interruptores simples NA/NC y auxiliares KM NA/NC;
 - bobina `ContactorCoil`, piloto `PilotLamp` y fusible `Fuse1P`;
-- contactor `Contactor3P` y motor `Motor3P` de tres bornes U1/V1/W1;
+- contactores `Contactor3P` y motor `Motor3P` de tres bornes U1/V1/W1;
+  dos contactores pueden cablearse para invertir L1/L3, con enclavamientos
+  eléctricos cruzados mediante contactos `AuxContactNC`;
 - relé `ThermalRelay3P`, más contactos `AuxThermalNC` (95-96)
   y `AuxThermalNO` (97-98). El disparo térmico es una **entrada
   manual** (`F1=1`), no un cálculo de corriente.
@@ -34,10 +36,28 @@ comportamiento del simulador original: la apertura del contacto 95-96
 desenergiza KM1 y abre sus contactos de potencia. Se rechazan
 auxiliares sin relé térmico asociado.
 
-**No soporta aún** motor de seis bornes Y/Δ, inversión automática,
-temporizadores, elementos dobles o protecciones magnetotérmicas.
-Cualquier componente no soportado genera un error explícito; no se
-elimina silenciosamente de la simulación.
+La netlist calcula el **sentido de giro teórico** (DIRECTA / INVERSA)
+a partir del orden de fases en U1/V1/W1, con las permutaciones cíclicas
+consideradas equivalentes. En la comparación, la columna
+`sentido_nuevo` procede solo del núcleo nuevo: el motor heredado
+comprueba si el motor está alimentado, pero no calcula el sentido.
+
+Ejemplo incluido en esta rama:
+`examples/inversion_giro_kmf_kmr.cade` (mando a la izquierda,
+potencia a la derecha). Los botones S1/S2 ordenan ambos sentidos y
+sus auxiliares NC proporcionan enclavamiento cruzado. El circuito
+debe pasar por PARO antes de invertir.
+
+**Alerta sobre órdenes simultáneas:** el modelo eléctrico iterativo
+puede detectar un cortocircuito antes de estabilizar los auxiliares.
+En este caso borra los estados de bobinas y registra
+`SHORT_CIRCUIT` o `UNSTABLE_LOOP`. Esto no sustituye un
+enclavamiento mecánico físico ni modela los tiempos de apertura.
+
+**No soporta aún** motor de seis bornes Y/Δ, temporizadores,
+elementos dobles o protecciones magnetotérmicas. No modela frenado,
+inercia, deslizamiento o sentido mecánico de eje. Los componentes
+no soportados generan un error explícito; no se eliminan silenciosamente.
 
 Las etiquetas de pulsadores deben ser únicas. La geometría se cuantiza
 a 5 píxeles para concordar con el motor actual. Los puntos en un
@@ -76,7 +96,7 @@ finales**, no de tiempos de respuesta.
 ## Antes de sustituir el motor antiguo
 
 1. Ampliar gradualmente la compatibilidad eléctrica (temporizadores,
-   motores de seis bornes, inversión de giro y protecciones).
+   motores de seis bornes, enclavamientos mecánicos y protecciones).
 2. Aumentar fixtures reales `.cade` y contrastar maniobras correctas y
    fallidas (incluidos cortocircuitos e interbloqueos).
 3. Mantener el motor original como referencia; documentar diferencias
