@@ -101,3 +101,26 @@ def test_reset_elimina_enclavamiento():
     assert "KM1" in sim.step({"S1": True}).energized_coils
     sim.reset()
     assert "KM1" not in sim.step().energized_coils
+
+
+def test_cortocircuito_desactiva_enclavamiento_previo():
+    base = direct_start_circuit()
+    circuit = Circuit(
+        wires=base.wires,
+        sources=base.sources,
+        contacts=base.contacts + (
+            Contact("FAULT", "X1:L", "X1:N", "FAULT"),
+        ),
+        coils=base.coils,
+    )
+    sim = DigitalSimulator(circuit)
+    assert "KM1" in sim.step({"S1": True}).energized_coils
+
+    faulty = sim.step({"FAULT": True})
+    assert "SHORT_CIRCUIT" in {d.code for d in faulty.diagnostics}
+    assert not faulty.energized_coils
+
+    # Tras retirar el fallo, no debe reaparecer el enclavamiento sin MARCHA.
+    recovered = sim.step()
+    assert recovered.stable
+    assert "KM1" not in recovered.energized_coils
