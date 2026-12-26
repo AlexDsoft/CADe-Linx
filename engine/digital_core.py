@@ -177,8 +177,10 @@ class DigitalSimulator:
         for iteration in range(1, self.max_iterations + 1):
             signature = tuple(sorted(current.items()))
             if signature in seen:
+                # Estado seguro ante oscilación: ninguna bobina queda enclavada.
+                self.reset()
                 return Snapshot(
-                    energized_coils=frozenset(k for k, v in current.items() if v),
+                    energized_coils=frozenset(),
                     closed_contacts=frozenset(),
                     diagnostics=(Diagnostic(
                         "UNSTABLE_LOOP",
@@ -196,6 +198,8 @@ class DigitalSimulator:
             )
             potentials, conflicts = self._nets(closed)
             if conflicts:
+                # La persistencia anterior nunca debe mantener bobinas tras un fallo.
+                self.reset()
                 return Snapshot(
                     energized_coils=frozenset(),
                     closed_contacts=closed,
@@ -235,8 +239,9 @@ class DigitalSimulator:
                 )
             current = updated
 
+        self.reset()
         return Snapshot(
-            energized_coils=frozenset(k for k, v in current.items() if v),
+            energized_coils=frozenset(),
             closed_contacts=frozenset(),
             diagnostics=(Diagnostic(
                 "MAX_ITERATIONS", "Se ha superado el número máximo de iteraciones"
