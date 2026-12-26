@@ -18,17 +18,26 @@ el motor nuevo y comparar sus estados por cada maniobra.
 
 ## Soporte actual
 
-El adaptador admite **solo mando monofásico básico**:
+El adaptador admite **mando monofásico y arranque directo trifásico**:
 
-- alimentación `PowerSupply1P` (L/N a 230 V);
-- `PushButtonNO`, `PushButtonNC`, `SwitchNO`, `SwitchNC`;
-- `AuxContactNO`, `AuxContactNC`, asociados a una bobina por etiqueta;
-- `ContactorCoil` (230 V), `PilotLamp` (230 V), `Fuse1P` cerrado.
+- fuentes `PowerSupply1P`, `PowerSupply3P` y `PowerSupply3PN`
+  (230 V fase-neutro y 400 V entre fases);
+- pulsadores e interruptores simples NA/NC y auxiliares KM NA/NC;
+- bobina `ContactorCoil`, piloto `PilotLamp` y fusible `Fuse1P`;
+- contactor `Contactor3P` y motor `Motor3P` de tres bornes U1/V1/W1;
+- relé `ThermalRelay3P`, más contactos `AuxThermalNC` (95-96)
+  y `AuxThermalNO` (97-98). El disparo térmico es una **entrada
+  manual** (`F1=1`), no un cálculo de corriente.
 
-**No soporta aún** motores, red trifásica, contactores tripolares,
-temporizadores, relés térmicos, elementos dobles ni dispositivos de
-potencia. El adaptador debe rechazarlos explícitamente: NO los elimina
-ni los simula como cables.
+Los tres polos de potencia del térmico siguen conductores según el
+comportamiento del simulador original: la apertura del contacto 95-96
+desenergiza KM1 y abre sus contactos de potencia. Se rechazan
+auxiliares sin relé térmico asociado.
+
+**No soporta aún** motor de seis bornes Y/Δ, inversión automática,
+temporizadores, elementos dobles o protecciones magnetotérmicas.
+Cualquier componente no soportado genera un error explícito; no se
+elimina silenciosamente de la simulación.
 
 Las etiquetas de pulsadores deben ser únicas. La geometría se cuantiza
 a 5 píxeles para concordar con el motor actual. Los puntos en un
@@ -66,8 +75,8 @@ finales**, no de tiempos de respuesta.
 
 ## Antes de sustituir el motor antiguo
 
-1. Ampliar gradualmente la compatibilidad eléctrica (potencia trifásica,
-   motores, temporizadores y protecciones).
+1. Ampliar gradualmente la compatibilidad eléctrica (temporizadores,
+   motores de seis bornes, inversión de giro y protecciones).
 2. Aumentar fixtures reales `.cade` y contrastar maniobras correctas y
    fallidas (incluidos cortocircuitos e interbloqueos).
 3. Mantener el motor original como referencia; documentar diferencias
