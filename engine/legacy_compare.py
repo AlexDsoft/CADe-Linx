@@ -37,6 +37,7 @@ class ComparisonStep:
     digital_states: Mapping[str, bool]
     differences: tuple[str, ...]
     diagnostics: tuple[str, ...]
+    digital_directions: Mapping[str, str]
 
 
 def compare_cade(
@@ -124,6 +125,7 @@ def compare_cade(
             digital_states=new,
             differences=diffs,
             diagnostics=tuple(d.code for d in snap.diagnostics),
+            digital_directions=dict(snap.motor_directions),
         ))
     return tuple(out)
 
@@ -176,6 +178,7 @@ def main() -> int:
         print(f"Paso {i}: {status} | entradas={dict(step.inputs)} "
               f"| heredado={dict(step.legacy_states)} "
               f"| digital={dict(step.digital_states)} "
+              f"| sentido_nuevo={dict(step.digital_directions)}"
               f"| diagnósticos={step.diagnostics}")
         for diff in step.differences:
             print("  Diferencia: " + diff)
