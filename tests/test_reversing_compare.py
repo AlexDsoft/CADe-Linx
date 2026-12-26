@@ -1,6 +1,7 @@
 """Inversión de giro con geometría .cade: comparación de ambos motores."""
 import json
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -180,3 +181,26 @@ def test_cade_direccion_directa_inversa_y_simultaneidad(app):
     assert {x.code for x in simultaneous.diagnostics} & {
         "SHORT_CIRCUIT", "UNSTABLE_LOOP"
     }
+
+
+def test_ejemplo_cade_publicado_en_repositorio(app):
+    """El archivo compartido en GitHub debe abrir y reproducir los dos giros."""
+    path = (Path(__file__).resolve().parents[1]
+            / "examples" / "inversion_giro_kmf_kmr.cade")
+    text_original = path.read_text(encoding="utf-8")
+    data = json.loads(text_original)
+    assert len(data["components"]) == 16
+    assert len(data["wires"]) == 35
+
+    steps = compare_file(path, [
+        {}, {"S1": True}, {"S1": False},
+        {"S0": True}, {"S0": False},
+        {"S2": True}, {"S2": False},
+    ])
+    assert all(not row.differences for row in steps), [
+        (idx, row.differences) for idx, row in enumerate(steps)
+    ]
+    assert steps[1].digital_directions == {"M1": "DIRECTA"}
+    assert steps[5].digital_directions == {"M1": "INVERSA"}
+    assert not steps[-1].differences
+    assert path.read_text(encoding="utf-8") == text_original
