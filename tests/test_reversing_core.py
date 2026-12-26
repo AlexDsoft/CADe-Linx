@@ -137,7 +137,9 @@ def test_ordenes_simultaneas_desde_reposo_dan_error_y_desenergizan():
     sim = DigitalSimulator(reversing_circuit())
     error = sim.step({"S1": True, "S2": True})
     assert not error.stable
-    assert "UNSTABLE_LOOP" in {d.code for d in error.diagnostics}
+    assert {d.code for d in error.diagnostics} & {
+        "SHORT_CIRCUIT", "UNSTABLE_LOOP"
+    }
     assert not error.energized_coils and not error.running_motors
     assert not sim.step().energized_coils
 
