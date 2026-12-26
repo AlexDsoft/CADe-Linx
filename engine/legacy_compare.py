@@ -18,7 +18,8 @@ from PyQt6.QtWidgets import QApplication
 from canvas.sheet import SchematicScene
 from components.base import ElectricalComponent
 from components.library import (
-    ContactorCoil, PilotLamp, PushButtonNO, PushButtonNC, SwitchNO, SwitchNC,
+    ContactorCoil, Motor3P, PilotLamp, PushButtonNO, PushButtonNC,
+    SwitchNO, SwitchNC, ThermalRelay3P,
 )
 from engine.cade_adapter import CadeAdapterError, adapt_cade
 from engine.digital_core import DigitalSimulator
@@ -26,7 +27,7 @@ from engine.simulator import CircuitSimulator
 from engine.storage import restore_scene_from_dict
 
 
-_INPUT_TYPES = (PushButtonNO, PushButtonNC, SwitchNO, SwitchNC)
+_INPUT_TYPES = (PushButtonNO, PushButtonNC, SwitchNO, SwitchNC, ThermalRelay3P)
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ def compare_cade(
     controls = {}
     coils = {}
     lamps = {}
+    motors = {}
     for item in scene.items():
         if isinstance(item, _INPUT_TYPES):
             label = item.label.strip().upper()
@@ -70,6 +72,8 @@ def compare_cade(
             coils[item.label.strip().upper()] = item
         elif isinstance(item, PilotLamp):
             lamps[item.label.strip().upper()] = item
+        elif isinstance(item, Motor3P):
+            motors[item.label.strip().upper()] = item
 
     values = {label: False for label in adapted.input_ids}
     out = []
@@ -93,10 +97,21 @@ def compare_cade(
             f"LAMP:{name}": bool(lamp.energized)
             for name, lamp in lamps.items()
         })
+        old.update({
+            f"MOTOR:{name}": len({
+                term.potential for term in motor.terminals[:3]
+                if term.potential in ("L1", "L2", "L3")
+            }) == 3
+            for name, motor in motors.items()
+        })
         new = {name: name in snap.energized_coils for name in coils}
         new.update({
             f"LAMP:{name}": load_id in snap.energized_coils
             for name, load_id in adapted.load_ids.items()
+        })
+        new.update({
+            f"MOTOR:{name}": name in snap.running_motors
+            for name in motors
         })
         diffs = tuple(
             f"{name}: heredado={old.get(name)} nuevo={new.get(name)}"
