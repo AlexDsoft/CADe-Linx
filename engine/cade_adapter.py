@@ -278,6 +278,22 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
             + ", ".join(sorted(referenced_timers - used_timers))
         )
 
+    # Metadatos de transición segura declarados en la hoja experimental.
+    meta = data.get("metadata", {})
+    if not isinstance(meta, dict):
+        raise CadeAdapterError("metadata debe ser un objeto JSON")
+    pairs_raw = meta.get("break_before_make", [])
+    if not isinstance(pairs_raw, list):
+        raise CadeAdapterError("break_before_make debe ser una lista")
+    interlocks = []
+    for pair in pairs_raw:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise CadeAdapterError("Cada enclavamiento debe tener dos bobinas")
+        a, b = (str(value).strip().upper() for value in pair)
+        if a == b or a not in used_coils or b not in used_coils:
+            raise CadeAdapterError(f"Enclavamiento inválido: {a} / {b}")
+        interlocks.append((a, b))
+
     for index, item in enumerate(segments):
         if not isinstance(item, dict):
             raise CadeAdapterError(f"Cable {index} inválido")
@@ -307,6 +323,7 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
             motors=tuple(motors),
             yd_motors=tuple(yd_motors),
             timers=tuple(timers),
+            break_before_make=tuple(interlocks),
         ),
         input_ids=inputs,
         load_ids=loads,
