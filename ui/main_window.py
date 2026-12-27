@@ -1608,7 +1608,7 @@ class MainWindow(QMainWindow):
                 return
 
             sel = [it for it in sc.selectedItems() if not getattr(it, "_is_ghost", False)]
-            sim_on = self.sim_timer.isActive()
+            sim_on = self._active_sim_tab is not None
             self.grp_prop_comp.setEnabled(not sim_on)
             self.grp_prop_wire.setEnabled(not sim_on)
             self.grp_prop_text.setEnabled(not sim_on)
@@ -1666,7 +1666,7 @@ class MainWindow(QMainWindow):
             self._updating_props = False
 
     def _apply_comp_props(self):
-        if self._updating_props or self.sim_timer.isActive():
+        if self._updating_props or self._active_sim_tab is not None:
             return
         tab = self.current_tab()
         if not tab:
@@ -1715,7 +1715,7 @@ class MainWindow(QMainWindow):
             self.mark_dirty()
 
     def _apply_wire_props(self):
-        if self._updating_props or self.sim_timer.isActive():
+        if self._updating_props or self._active_sim_tab is not None:
             return
         tab = self.current_tab()
         if not tab:
@@ -1732,7 +1732,7 @@ class MainWindow(QMainWindow):
             self.mark_dirty()
 
     def _apply_text_props(self):
-        if self._updating_props or self.sim_timer.isActive():
+        if self._updating_props or self._active_sim_tab is not None:
             return
         tab = self.current_tab()
         if not tab:
