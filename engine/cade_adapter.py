@@ -1,7 +1,8 @@
 """Adaptador estricto del JSON .cade a la netlist digital, independiente de Qt.
 
 Alcance: mando monofásico y arranque directo de fuerza trifásica con
-fuentes, contactores 3P, relé térmico, motor 3P y auxiliares NC/NA.
+fuentes, magnetotérmicos 1P/3P, contactores 3P, relé térmico,
+motor 3P y auxiliares NC/NA.
 No incluye modelos de corriente, protecciones reales o temporizadores.
 
 Las coordenadas se ajustan a la malla de 5 px utilizada por el motor
@@ -42,6 +43,10 @@ _TERMINALS = {
     "PowerSupply3P": {"L1": (-20, 20), "L2": (0, 20), "L3": (20, 20)},
     "PowerSupply3PN": {"L1": (-30, 20), "L2": (-10, 20),
                        "L3": (10, 20), "N": (30, 20), "PE": (50, 20)},
+    "Breaker1P": {"1": (0, -30), "2": (0, 30)},
+    "Breaker3P": {"1": (-20, -30), "2": (-20, 30),
+                  "3": (0, -30), "4": (0, 30),
+                  "5": (20, -30), "6": (20, 30)},
     "PushButtonNO": {"13": (0, -30), "14": (0, 30)},
     "PushButtonNC": {"11": (0, -30), "12": (0, 30)},
     "SwitchNO": {"13": (0, -30), "14": (0, 30)},
@@ -153,6 +158,20 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
                 f"SUPPLY{index}", tids["L1"], tids["L2"], tids["L3"],
                 tids.get("N"), tids.get("PE"),
             ))
+        elif kind in ("Breaker1P", "Breaker3P"):
+            # active_state=True -> polos cerrados, como en el motor heredado.
+            # Un único mando QF controla los tres polos de Breaker3P.
+            if label in inputs:
+                raise CadeAdapterError(f"Magnetotérmico repetido: {label}")
+            ctrl = f"INPUT{index}"
+            inputs[label] = ctrl
+            poles = (("1", "2"),) if kind == "Breaker1P" else (
+                ("1", "2"), ("3", "4"), ("5", "6")
+            )
+            for a, b in poles:
+                contacts.append(Contact(
+                    f"BREAKER{index}:{a}-{b}", tids[a], tids[b], ctrl,
+                ))
         elif kind in ("PushButtonNO", "PushButtonNC", "SwitchNO", "SwitchNC"):
             if label in inputs:
                 raise CadeAdapterError(f"Entrada duplicada: {label}")
