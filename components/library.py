@@ -397,6 +397,12 @@ class Motor3P(ElectricalComponent):
 
 
 class Motor3P_YD(ElectricalComponent):
+    """Motor de 6 bornes: informa si su conexión simulada es Y o Δ.
+
+    El estado es una indicación didáctica basada en continuidad y fases.
+    No estima corrientes de arranque, velocidad ni par.
+    """
+
     def __init__(self, label: str = "M1"):
         super().__init__(label)
         self.add_terminal("U1", -20, -30)
@@ -406,11 +412,24 @@ class Motor3P_YD(ElectricalComponent):
         self.add_terminal("U2", 0, 30)
         self.add_terminal("V2", 20, 30)
 
+    def connection_mode(self) -> str:
+        """PARADO, ESTRELLA o TRIANGULO (sin acento para código)."""
+        top = tuple(t.potential for t in self.terminals[:3])
+        bottom = tuple(t.potential for t in self.terminals[3:6])
+        if set(top) != {"L1", "L2", "L3"}:
+            return "PARADO"
+        # El motor heredado marca Y solo si hay puente real W2-U2-V2.
+        if bottom == ("Y", "Y", "Y"):
+            return "ESTRELLA"
+        # En triángulo: U1-W2, V1-U2, W1-V2.
+        if bottom == top:
+            return "TRIANGULO"
+        return "PARADO"
+
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pots_top = {self.terminals[i].potential for i in (0, 1, 2) if self.terminals[i].potential in ("L1", "L2", "L3")}
-        pots_bot = {self.terminals[i].potential for i in (3, 4, 5) if self.terminals[i].potential is not None}
-        running = len(pots_top) >= 3 and len(pots_bot) >= 1
+        mode = self.connection_mode()
+        running = mode != "PARADO"
         painter.setPen(QPen(QColor("#111111"), 2.0))
         for x in (-20, 0, 20):
             painter.drawLine(x, -30, x, -15)
@@ -421,6 +440,19 @@ class Motor3P_YD(ElectricalComponent):
         painter.drawText(QRectF(-20, -14, 40, 18), Qt.AlignmentFlag.AlignCenter, "M")
         painter.drawText(QRectF(-20, 0, 40, 18), Qt.AlignmentFlag.AlignCenter, "3~")
         self.draw_terminals_and_label(painter, QPointF(-54, 5))
+        if self.is_simulating and not getattr(self, "_is_thumbnail", False):
+            col = {
+                "ESTRELLA": "#15734C",
+                "TRIANGULO": "#B45309",
+                "PARADO": "#64748B",
+            }[mode]
+            painter.setFont(_px_font(8, True))
+            painter.setPen(QPen(QColor(col), 1.4))
+            painter.drawText(QPointF(-22, 48), {
+                "ESTRELLA": "Y",
+                "TRIANGULO": "Δ",
+                "PARADO": "PARADO",
+            }[mode])
 
 
 # ==========================================
