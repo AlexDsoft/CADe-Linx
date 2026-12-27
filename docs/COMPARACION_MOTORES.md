@@ -43,10 +43,20 @@ consideradas equivalentes. En la comparación, la columna
 comprueba si el motor está alimentado, pero no calcula el sentido.
 
 Ejemplo incluido en esta rama:
-`examples/inversion_giro_kmf_kmr.cade` (mando a la izquierda,
-potencia a la derecha). Los botones S1/S2 ordenan ambos sentidos y
-sus auxiliares NC proporcionan enclavamiento cruzado. El circuito
-debe pasar por PARO antes de invertir.
+`examples/inversion_giro_kmf_kmr.cade` (**fuerza a la izquierda,
+mando a la derecha**). El diseño usa conductores horizontales y
+verticales y puntos de unión en las derivaciones, sin segmentos
+diagonales ni cables duplicados. Los pulsadores S1/S2 ordenan ambos
+sentidos y sus auxiliares NC proporcionan enclavamiento cruzado.
+El circuito debe pasar por PARO antes de invertir.
+
+En la interfaz de la rama experimental, el símbolo `Motor3P` dibuja
+durante la simulación una **flecha curva horaria (DIRECTA)** o
+**antihoraria (INVERSA)**, según los potenciales recibidos en U1/V1/W1.
+Si no hay tres fases diferentes, muestra **PARADO** sin flecha activa.
+La indicación está implementada también en el motor gráfico heredado,
+sin reemplazar su motor de cálculo. La flecha expresa la secuencia
+eléctrica teórica, no un movimiento físico del rotor.
 
 **Alerta sobre órdenes simultáneas:** el modelo eléctrico iterativo
 puede detectar un cortocircuito antes de estabilizar los auxiliares.
