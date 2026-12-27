@@ -17,7 +17,8 @@ from math import isfinite
 from typing import Mapping
 
 from engine.digital_core import (
-    Circuit, Coil, Contact, Motor3P, VoltageSource, VoltageSource3P, Wire,
+    Circuit, Coil, Contact, Motor3P, Motor3P_YD, TimerTON,
+    VoltageSource, VoltageSource3P, Wire,
 )
 
 
@@ -63,6 +64,11 @@ _TERMINALS = {
                        "5": (20, -30), "6": (20, 30)},
     "Motor3P": {"U1": (-20, -30), "V1": (0, -30),
                 "W1": (20, -30), "PE": (30, 5)},
+    "Motor3P_YD": {"U1": (-20, -30), "V1": (0, -30), "W1": (20, -30),
+                   "W2": (-20, 30), "U2": (0, 30), "V2": (20, 30)},
+    "TimerCoilTON": {"A1": (0, -30), "A2": (0, 30)},
+    "TimerContactTON_NC": {"55": (0, -30), "56": (0, 30)},
+    "TimerContactTON_NO": {"67": (0, -30), "68": (0, 30)},
     "ContactorCoil": {"A1": (0, -30), "A2": (0, 30)},
     "PilotLamp": {"X1": (0, -30), "X2": (0, 30)},
     "Fuse1P": {"1": (0, -30), "2": (0, 30)},
@@ -126,6 +132,10 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
     contacts: list[Contact] = []
     coils: list[Coil] = []
     motors: list[Motor3P] = []
+    yd_motors: list[Motor3P_YD] = []
+    timers: list[TimerTON] = []
+    used_timers: set[str] = set()
+    referenced_timers: set[str] = set()
     inputs: dict[str, str] = {}
     loads: dict[str, str] = {}
     used_coils: set[str] = set()
@@ -218,8 +228,33 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
                 raise CadeAdapterError(f"Motor repetido: {label}")
             used_motors.add(label)
             motors.append(Motor3P(label, tids["U1"], tids["V1"], tids["W1"]))
+        elif kind == "Motor3P_YD":
+            if label in used_motors:
+                raise CadeAdapterError(f"Motor repetido: {label}")
+            used_motors.add(label)
+            yd_motors.append(Motor3P_YD(
+                label, tids["U1"], tids["V1"], tids["W1"],
+                tids["W2"], tids["U2"], tids["V2"],
+            ))
+        elif kind == "TimerCoilTON":
+            if label in used_timers or label in used_coils:
+                raise CadeAdapterError(f"Temporizador repetido: {label}")
+            try:
+                delay = float(item.get("delay_sec", 3.0))
+            except (TypeError, ValueError) as exc:
+                raise CadeAdapterError(f"Retardo TON no válido: {label}") from exc
+            used_timers.add(label)
+            timers.append(TimerTON(label, tids["A1"], tids["A2"], delay))
+        elif kind in ("TimerContactTON_NC", "TimerContactTON_NO"):
+            referenced_timers.add(label)
+            is_nc = kind.endswith("_NC")
+            a, b = ("55", "56") if is_nc else ("67", "68")
+            contacts.append(Contact(
+                f"CONTACT{index}", tids[a], tids[b], label,
+                control_kind="timer", normally_closed=is_nc,
+            ))
         elif kind == "ContactorCoil":
-            if label in used_coils:
+            if label in used_coils or label in used_timers:
                 raise CadeAdapterError(f"Bobina repetida: {label}")
             used_coils.add(label)
             coils.append(Coil(label, tids["A1"], tids["A2"], 230.0))
@@ -236,6 +271,11 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
         raise CadeAdapterError(
             "Auxiliar térmico sin relé asociado: "
             + ", ".join(sorted(referenced_thermals - used_thermals))
+        )
+    if referenced_timers - used_timers:
+        raise CadeAdapterError(
+            "Contacto TON sin temporizador asociado: "
+            + ", ".join(sorted(referenced_timers - used_timers))
         )
 
     for index, item in enumerate(segments):
@@ -265,6 +305,8 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
             contacts=tuple(contacts), coils=tuple(coils),
             three_phase_sources=tuple(three_phase_sources),
             motors=tuple(motors),
+            yd_motors=tuple(yd_motors),
+            timers=tuple(timers),
         ),
         input_ids=inputs,
         load_ids=loads,
