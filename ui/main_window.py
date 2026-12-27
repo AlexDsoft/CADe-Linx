@@ -1515,6 +1515,11 @@ class MainWindow(QMainWindow):
         self.prop_comp_label = QLineEdit()
         self.prop_comp_pos = QLabel("-")
         self.prop_comp_pos.setStyleSheet("color: #64748B; font-family: monospace; font-size: 11px;")
+        self.lbl_prop_voltage = QLabel("Tensión bobina (V):")
+        self.prop_comp_voltage = QDoubleSpinBox()
+        self.prop_comp_voltage.setRange(1.0, 1000.0)
+        self.prop_comp_voltage.setDecimals(1)
+        self.prop_comp_voltage.setSingleStep(1.0)
         self.lbl_prop_delay = QLabel("Retardo (s):")
         self.prop_comp_delay = QDoubleSpinBox()
         self.prop_comp_delay.setRange(0.5, 3600.0)
@@ -1530,6 +1535,7 @@ class MainWindow(QMainWindow):
         fc.addRow("Tipo:", self.prop_comp_type)
         fc.addRow("Etiqueta:", self.prop_comp_label)
         fc.addRow("Posición:", self.prop_comp_pos)
+        fc.addRow(self.lbl_prop_voltage, self.prop_comp_voltage)
         fc.addRow(self.lbl_prop_delay, self.prop_comp_delay)
         fc.addRow(self.lbl_prop_lamp, self.prop_comp_lamp)
         self.lbl_prop_mode = QLabel("Contacto:")
@@ -1627,6 +1633,13 @@ class MainWindow(QMainWindow):
                     self.prop_comp_type.setText(it.__class__.__name__)
                     self.prop_comp_label.setText(it.label)
                     self.prop_comp_pos.setText(f"X {int(it.pos().x())}  Y {int(it.pos().y())}")
+                    has_voltage = isinstance(it, ContactorCoil)
+                    self.lbl_prop_voltage.setVisible(has_voltage)
+                    self.prop_comp_voltage.setVisible(has_voltage)
+                    if has_voltage:
+                        self.prop_comp_voltage.setValue(
+                            float(it.nominal_voltage)
+                        )
                     has_delay = hasattr(it, "delay_sec")
                     self.lbl_prop_delay.setVisible(has_delay)
                     self.prop_comp_delay.setVisible(has_delay)
@@ -1684,6 +1697,14 @@ class MainWindow(QMainWindow):
             comp.label = new_label
             _offer_label_sync(comp, old_label, new_label, self)
             changed = True
+
+        if isinstance(comp, ContactorCoil):
+            voltage = float(self.prop_comp_voltage.value())
+            if abs(voltage - float(comp.nominal_voltage)) > 1e-4:
+                if not changed:
+                    tab.view.push_undo()
+                comp.nominal_voltage = voltage
+                changed = True
 
         if hasattr(comp, "delay_sec"):
             val = float(self.prop_comp_delay.value())
