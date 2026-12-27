@@ -31,6 +31,7 @@ def test_y_delta_adapts_timer_motor_6_and_protections():
     assert len(adapted.circuit.timers) == 1
     assert len(adapted.circuit.coils) == 3
     assert adapted.circuit.timers[0].delay_sec == 3.0
+    assert adapted.circuit.break_before_make == (("KMY", "KMD"),)
     assert {"QF1", "QF2", "F1", "S0", "S1"} <= adapted.input_ids.keys()
 
 
@@ -126,7 +127,7 @@ def test_both_y_and_delta_power_contacts_closing_is_short_circuit():
     circuit = adapted.circuit
     new_contacts = []
     for c in circuit.contacts:
-        if c.control_kind == "coil" and c.control in ("KMY", "KMD"):
+        if c.control_kind == "coil" and c.control in ("KM1", "KMY", "KMD"):
             new_contacts.append(
                 replace(c, control_kind="input", control=f"FORCE_{c.control}")
             )
@@ -137,6 +138,7 @@ def test_both_y_and_delta_power_contacts_closing_is_short_circuit():
     inp = adapted.input_ids
     result = sim.step({
         inp["QF1"]: True,
+        "FORCE_KM1": True,
         "FORCE_KMY": True,
         "FORCE_KMD": True,
     })
