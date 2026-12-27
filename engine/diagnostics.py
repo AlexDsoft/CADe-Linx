@@ -49,7 +49,7 @@ def _short_code(pots):
     if phases and "PE" in pots:
         return "CONTACTO_FASE_TIERRA", "Fase conectada directamente a PE"
     if "N" in pots and "PE" in pots:
-        return "UNION_NEUTRO_TIERRA", "Unión entre N y PE"
+        return "UNION_NEUTRO_TIERRA", "Revisar unión entre N y PE"
     return "POTENCIALES_INCOMPATIBLES", "Potenciales incompatibles"
 
 
@@ -152,14 +152,21 @@ def analyze_scene(scene) -> tuple[ConnectionDiagnostic, ...]:
             [first[2], other[2]]
             + [it for it in route if isinstance(it, ElectricalComponent)]
         ))
+        is_neutral_earth = code == "UNION_NEUTRO_TIERRA"
+        detail = (
+            "La unión directa entre N y PE debe revisarse según el "
+            "esquema de puesta a tierra y el lugar de conexión. "
+            "No necesariamente representa un cortocircuito."
+            if is_neutral_earth else
+            f"Un mismo conductor une los potenciales "
+            f"{', '.join(sorted(pots))}. Comprueba los cables y "
+            "contactos resaltados. No se calcula la corriente de fallo "
+            "ni se presupone el disparo de una protección."
+        )
         diagnostics.append(ConnectionDiagnostic(
-            code=code, severity="error", title=title,
-            detail=(
-                f"Un mismo conductor une los potenciales "
-                f"{', '.join(sorted(pots))}. Comprueba los cables y "
-                "contactos resaltados. No se calcula la corriente de fallo "
-                "ni se presupone el disparo de una protección."
-            ),
+            code=code,
+            severity="warning" if is_neutral_earth else "error",
+            title=title, detail=detail,
             components=issue_comps, wires=issue_wires,
             point=start,
         ))
