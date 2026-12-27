@@ -41,6 +41,8 @@ def serialize_scene_to_dict(scene) -> dict:
                 "x": float(item.pos().x()),
                 "y": float(item.pos().y()),
             }
+            if hasattr(item, "nominal_voltage"):
+                comp_data["nominal_voltage"] = float(item.nominal_voltage)
             if hasattr(item, "delay_sec"):
                 comp_data["delay_sec"] = float(item.delay_sec)
             if hasattr(item, "lamp_color"):
@@ -124,6 +126,17 @@ def restore_scene_from_dict(scene, data: dict):
                 px, py = 0.0, 0.0
             item.setPos(QPointF(px, py))
             item._last_elastic_pos = QPointF(item.pos())
+            if "nominal_voltage" in c and hasattr(item, "nominal_voltage"):
+                try:
+                    value = float(c["nominal_voltage"])
+                    if 1.0 <= value <= 1000.0:
+                        item.nominal_voltage = value
+                    else:
+                        raise ValueError("nominal_voltage fuera de rango")
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        f"Tensión nominal no válida en {item.label}"
+                    ) from exc
             if "delay_sec" in c:
                 try:
                     d_val = float(c["delay_sec"])
