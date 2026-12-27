@@ -1,174 +1,384 @@
 {
   "metadata": {
-    "project": "INVERSION DE GIRO KMF / KMR",
-    "author": "CADe Linx - pruebas experimentales",
-    "system": "Mando izquierda / Fuerza derecha",
+    "project": "INVERSION DE GIRO — KMF / KMR",
+    "author": "CADe Linx | ejemplo docente experimental",
+    "system": "FUERZA IZQUIERDA / MANDO DERECHA",
     "width": 1600,
     "height": 1100
   },
   "components": [
     {
-      "type": "PowerSupply1P",
-      "label": "X1",
-      "x": 100,
-      "y": 50
-    },
-    {
-      "type": "PushButtonNC",
-      "label": "S0",
-      "x": 100,
-      "y": 150
-    },
-    {
-      "type": "AuxThermalNC",
-      "label": "F1",
-      "x": 100,
-      "y": 250
-    },
-    {
-      "type": "PushButtonNO",
-      "label": "S1",
-      "x": 100,
-      "y": 400
-    },
-    {
-      "type": "AuxContactNO",
-      "label": "KMF",
-      "x": 260,
-      "y": 400
-    },
-    {
-      "type": "PushButtonNO",
-      "label": "S2",
-      "x": 480,
-      "y": 400
-    },
-    {
-      "type": "AuxContactNO",
-      "label": "KMR",
-      "x": 620,
-      "y": 400
-    },
-    {
-      "type": "AuxContactNC",
-      "label": "KMR",
-      "x": 100,
-      "y": 540
-    },
-    {
-      "type": "AuxContactNC",
-      "label": "KMF",
-      "x": 480,
-      "y": 540
-    },
-    {
-      "type": "ContactorCoil",
-      "label": "KMF",
-      "x": 100,
-      "y": 650
-    },
-    {
-      "type": "ContactorCoil",
-      "label": "KMR",
-      "x": 480,
-      "y": 650
-    },
-    {
       "type": "PowerSupply3P",
       "label": "X3",
-      "x": 1100,
+      "x": 350,
       "y": 100
     },
     {
       "type": "Contactor3P",
       "label": "KMF",
-      "x": 1000,
-      "y": 250
+      "x": 220,
+      "y": 330
     },
     {
       "type": "Contactor3P",
       "label": "KMR",
-      "x": 1450,
-      "y": 250
+      "x": 550,
+      "y": 330
     },
     {
       "type": "ThermalRelay3P",
       "label": "F1",
-      "x": 1200,
-      "y": 400
+      "x": 360,
+      "y": 560
     },
     {
       "type": "Motor3P",
       "label": "M1",
-      "x": 1200,
-      "y": 570
+      "x": 360,
+      "y": 710
+    },
+    {
+      "type": "PowerSupply1P",
+      "label": "X1",
+      "x": 990,
+      "y": 100
+    },
+    {
+      "type": "PushButtonNC",
+      "label": "S0",
+      "x": 980,
+      "y": 200
+    },
+    {
+      "type": "AuxThermalNC",
+      "label": "F1",
+      "x": 980,
+      "y": 300
+    },
+    {
+      "type": "PushButtonNO",
+      "label": "S1",
+      "x": 950,
+      "y": 470
+    },
+    {
+      "type": "AuxContactNO",
+      "label": "KMF",
+      "x": 1090,
+      "y": 470
+    },
+    {
+      "type": "PushButtonNO",
+      "label": "S2",
+      "x": 1250,
+      "y": 470
+    },
+    {
+      "type": "AuxContactNO",
+      "label": "KMR",
+      "x": 1390,
+      "y": 470
+    },
+    {
+      "type": "AuxContactNC",
+      "label": "KMR",
+      "x": 950,
+      "y": 610
+    },
+    {
+      "type": "AuxContactNC",
+      "label": "KMF",
+      "x": 1250,
+      "y": 610
+    },
+    {
+      "type": "ContactorCoil",
+      "label": "KMF",
+      "x": 950,
+      "y": 730
+    },
+    {
+      "type": "ContactorCoil",
+      "label": "KMR",
+      "x": 1250,
+      "y": 730
     }
   ],
   "wires": [
     {
-      "x1": 90,
-      "y1": 70,
-      "x2": 100,
-      "y2": 120,
+      "x1": 330,
+      "y1": 120,
+      "x2": 330,
+      "y2": 170,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 100,
-      "y1": 180,
-      "x2": 100,
-      "y2": 220,
+      "x1": 200,
+      "y1": 170,
+      "x2": 330,
+      "y2": 170,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 100,
-      "y1": 280,
-      "x2": 100,
-      "y2": 370,
+      "x1": 330,
+      "y1": 170,
+      "x2": 570,
+      "y2": 170,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 100,
-      "y1": 370,
-      "x2": 260,
-      "y2": 370,
+      "x1": 200,
+      "y1": 170,
+      "x2": 200,
+      "y2": 300,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 260,
-      "y1": 370,
-      "x2": 480,
-      "y2": 370,
+      "x1": 570,
+      "y1": 170,
+      "x2": 570,
+      "y2": 300,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 480,
-      "y1": 370,
-      "x2": 620,
-      "y2": 370,
+      "x1": 350,
+      "y1": 120,
+      "x2": 350,
+      "y2": 200,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 100,
-      "y1": 430,
-      "x2": 260,
+      "x1": 220,
+      "y1": 200,
+      "x2": 350,
+      "y2": 200,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 350,
+      "y1": 200,
+      "x2": 550,
+      "y2": 200,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 220,
+      "y1": 200,
+      "x2": 220,
+      "y2": 300,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 550,
+      "y1": 200,
+      "x2": 550,
+      "y2": 300,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 370,
+      "y1": 120,
+      "x2": 370,
+      "y2": 230,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 240,
+      "y1": 230,
+      "x2": 370,
+      "y2": 230,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 370,
+      "y1": 230,
+      "x2": 530,
+      "y2": 230,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 240,
+      "y1": 230,
+      "x2": 240,
+      "y2": 300,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 530,
+      "y1": 230,
+      "x2": 530,
+      "y2": 300,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 200,
+      "y1": 360,
+      "x2": 200,
+      "y2": 490,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 200,
+      "y1": 490,
+      "x2": 340,
+      "y2": 490,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 340,
+      "y1": 490,
+      "x2": 340,
+      "y2": 530,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 570,
+      "y1": 360,
+      "x2": 570,
+      "y2": 490,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 570,
+      "y1": 490,
+      "x2": 340,
+      "y2": 490,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 340,
+      "y1": 590,
+      "x2": 340,
+      "y2": 680,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 220,
+      "y1": 360,
+      "x2": 220,
+      "y2": 460,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 220,
+      "y1": 460,
+      "x2": 360,
+      "y2": 460,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 360,
+      "y1": 460,
+      "x2": 360,
+      "y2": 530,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 550,
+      "y1": 360,
+      "x2": 550,
+      "y2": 460,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 550,
+      "y1": 460,
+      "x2": 360,
+      "y2": 460,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 360,
+      "y1": 590,
+      "x2": 360,
+      "y2": 680,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 240,
+      "y1": 360,
+      "x2": 240,
       "y2": 430,
       "wire_type": "PHASE",
       "label": "",
@@ -176,39 +386,9 @@
       "j2": false
     },
     {
-      "x1": 100,
+      "x1": 240,
       "y1": 430,
-      "x2": 100,
-      "y2": 510,
-      "wire_type": "PHASE",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 260,
-      "y1": 430,
-      "x2": 100,
-      "y2": 510,
-      "wire_type": "PHASE",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 100,
-      "y1": 570,
-      "x2": 100,
-      "y2": 620,
-      "wire_type": "PHASE",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 480,
-      "y1": 430,
-      "x2": 620,
+      "x2": 380,
       "y2": 430,
       "wire_type": "PHASE",
       "label": "",
@@ -216,110 +396,40 @@
       "j2": false
     },
     {
-      "x1": 480,
+      "x1": 380,
       "y1": 430,
-      "x2": 480,
-      "y2": 510,
+      "x2": 380,
+      "y2": 530,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 620,
+      "x1": 530,
+      "y1": 360,
+      "x2": 530,
+      "y2": 430,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 530,
       "y1": 430,
-      "x2": 480,
-      "y2": 510,
+      "x2": 380,
+      "y2": 430,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 480,
-      "y1": 570,
-      "x2": 480,
-      "y2": 620,
-      "wire_type": "PHASE",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 100,
-      "y1": 680,
-      "x2": 100,
-      "y2": 760,
-      "wire_type": "NEUTRAL",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 100,
-      "y1": 760,
-      "x2": 480,
-      "y2": 760,
-      "wire_type": "NEUTRAL",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 480,
-      "y1": 680,
-      "x2": 480,
-      "y2": 760,
-      "wire_type": "NEUTRAL",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 480,
-      "y1": 760,
-      "x2": 700,
-      "y2": 760,
-      "wire_type": "NEUTRAL",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 700,
-      "y1": 760,
-      "x2": 700,
-      "y2": 70,
-      "wire_type": "NEUTRAL",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 700,
-      "y1": 70,
-      "x2": 110,
-      "y2": 70,
-      "wire_type": "NEUTRAL",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 1080,
-      "y1": 120,
-      "x2": 980,
-      "y2": 220,
-      "wire_type": "PHASE",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 1080,
-      "y1": 120,
-      "x2": 1430,
-      "y2": 220,
+      "x1": 380,
+      "y1": 590,
+      "x2": 380,
+      "y2": 680,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
@@ -327,28 +437,118 @@
     },
     {
       "x1": 980,
-      "y1": 280,
-      "x2": 1180,
-      "y2": 370,
+      "y1": 120,
+      "x2": 980,
+      "y2": 170,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 1430,
-      "y1": 280,
-      "x2": 1220,
-      "y2": 370,
+      "x1": 980,
+      "y1": 230,
+      "x2": 980,
+      "y2": 270,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 1180,
-      "y1": 430,
-      "x2": 1180,
+      "x1": 980,
+      "y1": 330,
+      "x2": 980,
+      "y2": 390,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 950,
+      "y1": 390,
+      "x2": 980,
+      "y2": 390,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 980,
+      "y1": 390,
+      "x2": 1090,
+      "y2": 390,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1090,
+      "y1": 390,
+      "x2": 1250,
+      "y2": 390,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1250,
+      "y1": 390,
+      "x2": 1390,
+      "y2": 390,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 950,
+      "y1": 390,
+      "x2": 950,
+      "y2": 440,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1090,
+      "y1": 390,
+      "x2": 1090,
+      "y2": 440,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1250,
+      "y1": 390,
+      "x2": 1250,
+      "y2": 440,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1390,
+      "y1": 390,
+      "x2": 1390,
+      "y2": 440,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 950,
+      "y1": 500,
+      "x2": 950,
       "y2": 540,
       "wire_type": "PHASE",
       "label": "",
@@ -356,20 +556,90 @@
       "j2": false
     },
     {
-      "x1": 1100,
-      "y1": 120,
-      "x2": 1000,
-      "y2": 220,
+      "x1": 950,
+      "y1": 540,
+      "x2": 1090,
+      "y2": 540,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 1100,
-      "y1": 120,
-      "x2": 1450,
-      "y2": 220,
+      "x1": 1090,
+      "y1": 540,
+      "x2": 1090,
+      "y2": 500,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 950,
+      "y1": 540,
+      "x2": 950,
+      "y2": 580,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 950,
+      "y1": 640,
+      "x2": 950,
+      "y2": 700,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1250,
+      "y1": 500,
+      "x2": 1250,
+      "y2": 540,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1250,
+      "y1": 540,
+      "x2": 1390,
+      "y2": 540,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1390,
+      "y1": 540,
+      "x2": 1390,
+      "y2": 500,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1250,
+      "y1": 540,
+      "x2": 1250,
+      "y2": 580,
+      "wire_type": "PHASE",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1250,
+      "y1": 640,
+      "x2": 1250,
+      "y2": 700,
       "wire_type": "PHASE",
       "label": "",
       "j1": false,
@@ -377,84 +647,81 @@
     },
     {
       "x1": 1000,
-      "y1": 280,
-      "x2": 1200,
-      "y2": 370,
-      "wire_type": "PHASE",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 1450,
-      "y1": 280,
-      "x2": 1200,
-      "y2": 370,
-      "wire_type": "PHASE",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 1200,
-      "y1": 430,
-      "x2": 1200,
-      "y2": 540,
-      "wire_type": "PHASE",
-      "label": "",
-      "j1": false,
-      "j2": false
-    },
-    {
-      "x1": 1120,
       "y1": 120,
-      "x2": 1020,
-      "y2": 220,
-      "wire_type": "PHASE",
+      "x2": 1510,
+      "y2": 120,
+      "wire_type": "NEUTRAL",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 1120,
+      "x1": 1510,
       "y1": 120,
-      "x2": 1470,
-      "y2": 220,
-      "wire_type": "PHASE",
+      "x2": 1510,
+      "y2": 860,
+      "wire_type": "NEUTRAL",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 1020,
-      "y1": 280,
-      "x2": 1220,
-      "y2": 370,
-      "wire_type": "PHASE",
+      "x1": 1510,
+      "y1": 860,
+      "x2": 1250,
+      "y2": 860,
+      "wire_type": "NEUTRAL",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 1470,
-      "y1": 280,
-      "x2": 1180,
-      "y2": 370,
-      "wire_type": "PHASE",
+      "x1": 1250,
+      "y1": 860,
+      "x2": 950,
+      "y2": 860,
+      "wire_type": "NEUTRAL",
       "label": "",
       "j1": false,
       "j2": false
     },
     {
-      "x1": 1220,
-      "y1": 430,
-      "x2": 1220,
-      "y2": 540,
-      "wire_type": "PHASE",
+      "x1": 950,
+      "y1": 760,
+      "x2": 950,
+      "y2": 860,
+      "wire_type": "NEUTRAL",
+      "label": "",
+      "j1": false,
+      "j2": false
+    },
+    {
+      "x1": 1250,
+      "y1": 760,
+      "x2": 1250,
+      "y2": 860,
+      "wire_type": "NEUTRAL",
       "label": "",
       "j1": false,
       "j2": false
     }
   ],
-  "texts": []
+  "texts": [
+    {
+      "text": "CIRCUITO DE FUERZA",
+      "x": 220,
+      "y": 30,
+      "font_size": 14,
+      "bold": true,
+      "color": "#174B73"
+    },
+    {
+      "text": "CIRCUITO DE MANDO",
+      "x": 1020,
+      "y": 30,
+      "font_size": 14,
+      "bold": true,
+      "color": "#174B73"
+    }
+  ]
 }
