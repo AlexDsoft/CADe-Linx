@@ -94,6 +94,10 @@ class MainWindow(QMainWindow):
         self._diagnostics = ()
         self._diagnostics_signature = None
         self._simulation_fault_paused = False
+        # Cámara anterior a la simulación: un diagnóstico puede abrir
+        # un panel y/o centrar la vista; nunca debe alterar el encuadre
+        # del alumno al volver a edición.
+        self._simulation_view_center = None
 
         self.sim_timer = QTimer(self)
         self.sim_timer.setInterval(100)
@@ -1144,6 +1148,11 @@ class MainWindow(QMainWindow):
         self.diagnostics_list.currentRowChanged.connect(
             self._select_diagnostic
         )
+        # La primera fila se selecciona automáticamente. Eso solo debe
+        # resaltar: centrar la cámara requiere una pulsación REAL del alumno.
+        self.diagnostics_list.itemClicked.connect(
+            self._navigate_diagnostic
+        )
         layout.addWidget(self.diagnostics_list)
         return self.diagnostic_panel
 
@@ -1168,8 +1177,15 @@ class MainWindow(QMainWindow):
                 continue
             item.diagnostic_level = level
             item.update()
-        if issue.point and self._active_sim_tab:
-            self._active_sim_tab.view.centerOn(QPointF(*issue.point))
+    def _navigate_diagnostic(self, item):
+        """Localizar una avería únicamente si el alumno pulsa su aviso."""
+        if item is None or self._active_sim_tab is None:
+            return
+        index = self.diagnostics_list.row(item)
+        if 0 <= index < len(self._diagnostics):
+            point = self._diagnostics[index].point
+            if point is not None:
+                self._active_sim_tab.view.centerOn(QPointF(*point))
 
     def _render_diagnostics(self, diagnostics):
         signature = tuple(
@@ -2197,6 +2213,11 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
+        # Guardar el centro en coordenadas de la escena, no píxeles
+        # del widget (el panel de diagnóstico cambia su altura).
+        self._simulation_view_center = QPointF(
+            tab.view.mapToScene(tab.view.viewport().rect().center())
+        )
         self._simulation_fault_paused = False
         self._render_diagnostics(())
         self.reset_tool_selection()
@@ -2212,6 +2233,8 @@ class MainWindow(QMainWindow):
 
     def stop_simulation(self):
         self.sim_timer.stop()
+        saved_view_center = self._simulation_view_center
+        self._simulation_view_center = None
         self._clear_diagnostic_highlights()
         self._simulation_fault_paused = False
         self._diagnostics_signature = None
@@ -2222,6 +2245,13 @@ class MainWindow(QMainWindow):
             sim_tab.view.is_simulating = False
             sim_tab.scene.clearSelection()
             sim_tab.simulator.reset()
+            if saved_view_center is not None:
+                # Restaurar la cámara después de ocultar el panel.
+                # No se reconstruye la escena ni se cambia el zoom.
+                layout = self.centralWidget().layout()
+                if layout is not None:
+                    layout.activate()
+                sim_tab.view.centerOn(saved_view_center)
         self.btn_sim.setEnabled(True)
         self.btn_stop.setEnabled(False)
         self.update_status_message()
