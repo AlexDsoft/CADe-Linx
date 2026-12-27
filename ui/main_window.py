@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
     QToolButton, QLabel, QCheckBox, QButtonGroup, QDialog, QTextBrowser,
     QSizePolicy, QLineEdit, QScrollArea, QFrame, QTabWidget, QTabBar, QComboBox,
     QMenuBar, QSplitter, QSpinBox, QDoubleSpinBox, QPlainTextEdit,
-    QInputDialog, QListWidget, QListWidgetItem
+    QInputDialog, QListWidget, QListWidgetItem, QGraphicsItem
 )
 
 from canvas.sheet import SchematicScene, SchematicView
@@ -100,6 +100,7 @@ class MainWindow(QMainWindow):
         self._simulation_view_center = None
         self._simulation_geometry_snapshot = None
         self._simulation_geometry_repairs = 0
+        self._simulation_movability = {}
 
         self.sim_timer = QTimer(self)
         self.sim_timer.setInterval(100)
@@ -2299,6 +2300,15 @@ class MainWindow(QMainWindow):
         tab.scene.clearSelection()
         self._simulation_geometry_snapshot = self._capture_simulation_geometry(tab)
         self._simulation_geometry_repairs = 0
+        # Los clics en pulsadores y magnetotérmicos deben funcionar,
+        # pero arrastrar durante la simulación NUNCA debe mover símbolos.
+        # Guardar cada valor anterior para restaurarlo exactamente.
+        movable = QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+        self._simulation_movability = {}
+        for item in tab.scene.items():
+            if isinstance(item, (ElectricalComponent, FreeTextItem)) and not getattr(item, "_is_ghost", False):
+                self._simulation_movability[item] = bool(item.flags() & movable)
+                item.setFlag(movable, False)
         tab.view.is_simulating = True
         self._active_sim_tab = tab
         self.btn_sim.setEnabled(False)
@@ -2323,6 +2333,10 @@ class MainWindow(QMainWindow):
             sim_tab.scene.clearSelection()
             sim_tab.simulator.reset()
             self._restore_simulation_geometry(sim_tab)
+            movable = QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+            for item, enabled in self._simulation_movability.items():
+                if item.scene() is sim_tab.scene:
+                    item.setFlag(movable, enabled)
             if saved_view_center is not None:
                 # Restaurar la cámara después de ocultar el panel.
                 # No se reconstruye la escena ni se cambia el zoom.
@@ -2330,6 +2344,7 @@ class MainWindow(QMainWindow):
                 if layout is not None:
                     layout.activate()
                 sim_tab.view.centerOn(saved_view_center)
+        self._simulation_movability = {}
         self.btn_sim.setEnabled(True)
         self.btn_stop.setEnabled(False)
         self.update_status_message()
