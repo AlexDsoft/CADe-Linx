@@ -98,6 +98,9 @@ class Circuit:
     motors: tuple[Motor3P, ...] = ()
     yd_motors: tuple[Motor3P_YD, ...] = ()
     timers: tuple[TimerTON, ...] = ()
+    # Pares de contactores con transición de seguridad: no se energiza
+    # el segundo en el mismo step() que se desenergiza el primero.
+    break_before_make: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -142,6 +145,9 @@ class DigitalSimulator:
             raise ValueError("Identificador compartido entre bobina y temporizador")
         if any(timer.delay_sec <= 0 for timer in circuit.timers):
             raise ValueError("Los retardos TON deben ser positivos")
+        for a, b in circuit.break_before_make:
+            if a == b or a not in ids or b not in ids:
+                raise ValueError(f"Enclavamiento inválido entre {a} y {b}")
         if len(set(ids)) != len(ids):
             raise ValueError("Identificadores de bobina duplicados")
         mids = [motor.id for motor in circuit.motors + circuit.yd_motors]
@@ -421,6 +427,16 @@ class DigitalSimulator:
                     ))
                 else:
                     updated[coil.id] = True
+
+            # Mantener un ciclo completo de apertura antes de cerrar
+            # el contactor del otro modo (tiempo mínimo = dt_sec).
+            # La condición se evalúa contra el estado del paso anterior,
+            # no contra el estado provisional dentro de la convergencia.
+            for a, b in self.circuit.break_before_make:
+                if self._coils[a] and not updated[a] and updated[b]:
+                    updated[b] = False
+                if self._coils[b] and not updated[b] and updated[a]:
+                    updated[a] = False
 
             if updated == current:
                 if not time_accounted:
