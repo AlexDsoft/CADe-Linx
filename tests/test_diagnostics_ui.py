@@ -8,7 +8,9 @@ from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QApplication
 
 from components.base import Wire
-from components.library import Motor3P, PowerSupply1P, PowerSupply3P
+from components.library import (
+    ContactorCoil, Motor3P, PowerSupply1P, PowerSupply3P,
+)
 from ui.main_window import MainWindow
 
 
@@ -110,4 +112,38 @@ def test_propiedades_bloqueadas_si_simulacion_pausada_por_corto(app):
     source.setSelected(True)
     window.refresh_properties_panel()
     assert window.grp_prop_comp.isEnabled()
+    window.close()
+
+
+def test_aviso_tension_bobina_resalta_sin_pausar(app):
+    """Una bobina de 24 V conectada a 230 V no cierra el contactor."""
+    window = MainWindow()
+    source = PowerSupply1P("X1")
+    source.setPos(QPointF(300, 120))
+    coil = ContactorCoil("KM1")
+    coil.nominal_voltage = 24.0
+    coil.setPos(QPointF(300, 400))
+    window.scene.addItem(source)
+    window.scene.addItem(coil)
+    window.scene.addItem(Wire(
+        source.t_l.scene_pos(), coil.terminals[0].scene_pos()
+    ))
+    window.scene.addItem(Wire(
+        source.t_n.scene_pos(), coil.terminals[1].scene_pos()
+    ))
+    window.start_simulation()
+    assert window.sim_timer.isActive()
+    assert not coil.energized
+    warnings = [d for d in window._diagnostics
+                if d.code == "TENSION_INCORRECTA_BOBINA"]
+    assert len(warnings) == 1
+    assert "24 V" in warnings[0].detail
+    assert "230 V" in warnings[0].detail
+    assert warnings[0].severity == "warning"
+    row = next(i for i, d in enumerate(window._diagnostics)
+               if d.code == "TENSION_INCORRECTA_BOBINA")
+    window.diagnostics_list.setCurrentRow(row)
+    assert coil.diagnostic_level == "warning"
+    window.stop_simulation()
+    assert coil.diagnostic_level is None
     window.close()
