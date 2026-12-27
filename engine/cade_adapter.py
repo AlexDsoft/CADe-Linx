@@ -241,10 +241,19 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
                 raise CadeAdapterError(f"Temporizador repetido: {label}")
             try:
                 delay = float(item.get("delay_sec", 3.0))
+                nominal = float(item.get("nominal_voltage", 230.0))
             except (TypeError, ValueError) as exc:
-                raise CadeAdapterError(f"Retardo TON no válido: {label}") from exc
+                raise CadeAdapterError(
+                    f"Retardo o tensión TON no válido: {label}"
+                ) from exc
+            if not (0 < delay <= 3600 and 1 <= nominal <= 1000):
+                raise CadeAdapterError(
+                    f"Retardo o tensión TON fuera de rango: {label}"
+                )
             used_timers.add(label)
-            timers.append(TimerTON(label, tids["A1"], tids["A2"], delay))
+            timers.append(TimerTON(
+                label, tids["A1"], tids["A2"], delay, nominal
+            ))
         elif kind in ("TimerContactTON_NC", "TimerContactTON_NO"):
             referenced_timers.add(label)
             is_nc = kind.endswith("_NC")
@@ -256,8 +265,20 @@ def adapt_cade(data: Mapping[str, object]) -> AdaptedCircuit:
         elif kind == "ContactorCoil":
             if label in used_coils or label in used_timers:
                 raise CadeAdapterError(f"Bobina repetida: {label}")
+            try:
+                nominal = float(item.get("nominal_voltage", 230.0))
+            except (TypeError, ValueError) as exc:
+                raise CadeAdapterError(
+                    f"Tensión nominal no válida en bobina: {label}"
+                ) from exc
+            if not 1 <= nominal <= 1000:
+                raise CadeAdapterError(
+                    f"Tensión nominal fuera de rango en bobina: {label}"
+                )
             used_coils.add(label)
-            coils.append(Coil(label, tids["A1"], tids["A2"], 230.0))
+            coils.append(Coil(
+                label, tids["A1"], tids["A2"], nominal
+            ))
         elif kind == "PilotLamp":
             if label in loads:
                 raise CadeAdapterError(f"Piloto repetido: {label}")
