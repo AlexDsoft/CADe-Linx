@@ -9,8 +9,9 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PyQt6.QtCore import QPointF
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import QPointF, QPoint, Qt
+from PyQt6.QtWidgets import QApplication, QGraphicsItem
+from PyQt6.QtTest import QTest
 
 from components.base import Wire, FreeTextItem
 from components.library import (
@@ -196,4 +197,37 @@ def test_stop_does_not_create_connections_that_student_did_not_draw(app):
     app.processEvents()
     assert serialize_scene_to_dict(window.scene) == before
     assert len([w for w in window.scene.items() if isinstance(w, Wire)]) == 0
+    window.close()
+
+
+def test_simulation_disables_drag_and_restores_editor_movability(app):
+    """Pulsar un componente no debe poder arrastrarlo en simulación."""
+    window = MainWindow()
+    window.resize(1150, 800)
+    window.show()
+    app.processEvents()
+    source, start, wires = prepare_faulty_sheet(window)
+    view = window.view
+    before = serialize_scene_to_dict(window.scene)
+    flag = QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+    assert bool(source.flags() & flag)
+    assert bool(start.flags() & flag)
+
+    window.start_simulation()
+    assert window._simulation_fault_paused
+    assert not bool(source.flags() & flag)
+    assert not bool(start.flags() & flag)
+    p = view.mapFromScene(source.scenePos())
+    QTest.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=p)
+    QTest.mouseMove(view.viewport(), p + QPoint(40, 50))
+    QTest.mouseRelease(
+        view.viewport(), Qt.MouseButton.LeftButton, pos=p + QPoint(40, 50)
+    )
+    app.processEvents()
+    assert serialize_scene_to_dict(window.scene) == before
+
+    window.stop_simulation()
+    assert bool(source.flags() & flag)
+    assert bool(start.flags() & flag)
+    assert serialize_scene_to_dict(window.scene) == before
     window.close()
