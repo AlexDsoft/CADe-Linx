@@ -10,7 +10,9 @@ from PyQt6.QtGui import QColor, QImage, QPainter
 from PyQt6.QtWidgets import QApplication
 
 from canvas.sheet import SchematicScene
-from components.library import Motor3P, PushButtonNO, PushButtonNC
+from components.library import (
+    Breaker1P, Breaker3P, Motor3P, PushButtonNO, PushButtonNC,
+)
 from engine.simulator import CircuitSimulator
 from engine.storage import restore_scene_from_dict
 
@@ -97,6 +99,9 @@ def test_motor_grafico_sigue_al_motor_heredado_en_ejemplo(app):
     }
     sim = CircuitSimulator(scene)
     sim.reset()
+    for item in scene.items():
+        if isinstance(item, (Breaker1P, Breaker3P)):
+            item.active_state = True
 
     def move(control=None, pressed=False):
         for button in controls.values():
