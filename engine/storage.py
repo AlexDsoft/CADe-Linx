@@ -25,6 +25,12 @@ def serialize_scene_to_dict(scene) -> dict:
         "wires": [],
         "texts": [],
     }
+    # Opcional: no perder los pares de exclusión al guardar una hoja .cade.
+    interlocks = getattr(scene, "meta_break_before_make", [])
+    if interlocks:
+        data["metadata"]["break_before_make"] = [
+            list(pair) for pair in interlocks
+        ]
     for item in scene.items():
         if isinstance(item, ElectricalComponent):
             if getattr(item, "_is_ghost", False) or item.opacity() < 0.9:
@@ -82,6 +88,20 @@ def restore_scene_from_dict(scene, data: dict):
     scene.meta_project = str(meta.get("project", "ARRANQUE DIRECTO MOTOR TRIFASICO"))
     scene.meta_author = str(meta.get("author", "ALUMNO / PROFESOR"))
     scene.meta_system = str(meta.get("system", "CADe Linx"))
+    interlocks = meta.get("break_before_make", [])
+    if (
+        not isinstance(interlocks, list)
+        or any(
+            not isinstance(pair, list)
+            or len(pair) != 2
+            or not all(isinstance(label, str) and label.strip() for label in pair)
+            for pair in interlocks
+        )
+    ):
+        raise ValueError(
+            "metadata.break_before_make debe contener pares de bobinas válidos"
+        )
+    scene.meta_break_before_make = [list(pair) for pair in interlocks]
     try:
         w_sheet = max(1600, int(meta.get("width", 1600)))
     except (TypeError, ValueError):
