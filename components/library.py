@@ -1,6 +1,7 @@
 import re
+import math
 from PyQt6.QtCore import Qt, QRectF, QPointF
-from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont
+from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont, QPolygonF
 from PyQt6.QtWidgets import QInputDialog, QMessageBox
 from components.base import ElectricalComponent
 
@@ -305,6 +306,18 @@ class ThermalRelay3P(ElectricalComponent):
 
 
 class Motor3P(ElectricalComponent):
+    """Motor trifásico con indicación gráfica del sentido de giro.
+
+    El motor antiguo ya propaga el orden de potenciales L1/L2/L3 a
+    U1/V1/W1; no se necesita sustituir su lógica para dibujar la flecha.
+    """
+
+    _DIRECT_PHASES = {
+        ("L1", "L2", "L3"),
+        ("L2", "L3", "L1"),
+        ("L3", "L1", "L2"),
+    }
+
     def __init__(self, label: str = "M1"):
         super().__init__(label)
         self.add_terminal("U1", -20, -30)
@@ -312,10 +325,55 @@ class Motor3P(ElectricalComponent):
         self.add_terminal("W1", 20, -30)
         self.add_terminal("PE", 30, 5)
 
+    def rotation_direction(self) -> str:
+        """Estado teórico: DIRECTA, INVERSA o PARADO."""
+        phases = tuple(t.potential for t in self.terminals[:3])
+        if set(phases) != {"L1", "L2", "L3"}:
+            return "PARADO"
+        return "DIRECTA" if phases in self._DIRECT_PHASES else "INVERSA"
+
+    @staticmethod
+    def _draw_direction_arrow(painter: QPainter, direction: str):
+        """Arco y punta vectoriales, sin depender de un glifo del sistema."""
+        forward = direction == "DIRECTA"
+        color = QColor("#15734C" if forward else "#B45309")
+        rect = QRectF(-32, 29, 23, 19)
+        start = 80 if forward else 100
+        span = -265 if forward else 265
+        painter.setPen(QPen(color, 2.4, Qt.PenStyle.SolidLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawArc(rect, start * 16, span * 16)
+
+        # La punta sigue la tangente real del arco para ambos sentidos.
+        theta = math.radians(start + span)
+        rx, ry = rect.width() / 2.0, rect.height() / 2.0
+        center_x = rect.x() + rx
+        center_y = rect.y() + ry
+        px = center_x + rx * math.cos(theta)
+        py = center_y - ry * math.sin(theta)
+        sign = 1 if span > 0 else -1
+        tx = sign * (-rx * math.sin(theta))
+        ty = sign * (-ry * math.cos(theta))
+        length = math.hypot(tx, ty)
+        tx, ty = tx / length, ty / length
+        nx, ny = -ty, tx
+        tip = QPointF(px + 2.0 * tx, py + 2.0 * ty)
+        base = QPointF(px - 5.0 * tx, py - 5.0 * ty)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(color))
+        painter.drawPolygon(QPolygonF([
+            tip,
+            QPointF(base.x() + 3.2 * nx, base.y() + 3.2 * ny),
+            QPointF(base.x() - 3.2 * nx, base.y() - 3.2 * ny),
+        ]))
+        painter.setPen(QPen(color, 1))
+        painter.setFont(_px_font(7, True))
+        painter.drawText(QPointF(3, 43), direction)
+
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pots = {self.terminals[i].potential for i in (0, 1, 2) if self.terminals[i].potential in ("L1", "L2", "L3")}
-        running = len(pots) >= 3
+        direction = self.rotation_direction()
+        running = direction != "PARADO"
         painter.setPen(QPen(QColor("#111111"), 2.0))
         painter.drawLine(-20, -30, -20, -14)
         painter.drawLine(0, -30, 0, -19)
@@ -327,6 +385,15 @@ class Motor3P(ElectricalComponent):
         painter.drawText(QRectF(-20, -12, 40, 20), Qt.AlignmentFlag.AlignCenter, "M")
         painter.drawText(QRectF(-20, 4, 40, 20), Qt.AlignmentFlag.AlignCenter, "3~")
         self.draw_terminals_and_label(painter, QPointF(-54, 10))
+
+        # En el editor y en las miniaturas no se representa una marcha ficticia.
+        if self.is_simulating and not getattr(self, "_is_thumbnail", False):
+            if running:
+                self._draw_direction_arrow(painter, direction)
+            else:
+                painter.setPen(QPen(QColor("#64748B"), 1))
+                painter.setFont(_px_font(7, True))
+                painter.drawText(QPointF(-15, 44), "PARADO")
 
 
 class Motor3P_YD(ElectricalComponent):
