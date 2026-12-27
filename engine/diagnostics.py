@@ -15,9 +15,10 @@ from typing import Any
 
 from components.base import ElectricalComponent, Wire
 from components.library import (
-    Motor3P, Motor3P_YD, PowerSupply1P, PowerSupply3P, PowerSupply3PN,
+    ContactorCoil, Motor3P, Motor3P_YD,
+    PowerSupply1P, PowerSupply3P, PowerSupply3PN,
 )
-from engine.simulator import pt_key
+from engine.simulator import pt_key, control_voltage
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,9 @@ def analyze_scene(scene) -> tuple[ConnectionDiagnostic, ...]:
     adj = defaultdict(list)
     terminal_pts = set()
     source_nodes = defaultdict(list)
+    # Nodo -> (potencial, fuente) solo cuando ambas informaciones
+    # son inequívocas. Nunca se deducen voltajes entre fuentes distintas.
+    powered_nodes = {}
     for comp in comps:
         for terminal in comp.terminals:
             terminal_pts.add(pt_key(terminal.scene_pos()))
@@ -122,6 +126,11 @@ def analyze_scene(scene) -> tuple[ConnectionDiagnostic, ...]:
                     queue.append(neighbor)
 
         pots = {pot for _, pot, _ in sources}
+        unique_tags = {(id(comp), pot) for _node, pot, comp in sources}
+        if len(unique_tags) == 1:
+            _node, pot, source_comp = sources[0]
+            for node in net_nodes:
+                powered_nodes[node] = (pot, source_comp)
         if len(pots) <= 1:
             continue
         code, title = _short_code(pots)
@@ -173,6 +182,41 @@ def analyze_scene(scene) -> tuple[ConnectionDiagnostic, ...]:
 
     has_short = any(d.severity == "error" for d in diagnostics)
     if not has_short:
+        # Revisar tensión nominal SOLO si ambos bornes reciben una
+        # alimentación identificable de la misma fuente. Una bobina
+        # apagada porque el contacto está abierto NO es una avería.
+        for comp in comps:
+            if not isinstance(comp, ContactorCoil):
+                continue
+            terminal_a, terminal_b = comp.terminals[:2]
+            potential_a = powered_nodes.get(pt_key(terminal_a.scene_pos()))
+            potential_b = powered_nodes.get(pt_key(terminal_b.scene_pos()))
+            if (
+                potential_a is None
+                or potential_b is None
+                or potential_a[1] is not potential_b[1]
+            ):
+                continue
+            actual = control_voltage(potential_a[0], potential_b[0])
+            nominal = float(getattr(comp, "nominal_voltage", 230.0))
+            if actual is None or nominal <= 0:
+                continue
+            if abs(actual - nominal) > nominal * 0.1:
+                diagnostics.append(ConnectionDiagnostic(
+                    code="TENSION_INCORRECTA_BOBINA",
+                    severity="warning",
+                    title=f"{comp.label}: tensión de bobina incorrecta",
+                    detail=(
+                        f"{comp.label} está configurada para {nominal:g} V y "
+                        f"recibe {actual:g} V entre A1 y A2. En este modelo "
+                        "no se energiza. Verifica la alimentación y la "
+                        "tensión nominal del componente; no se simulan "
+                        "daños, calentamiento ni vibraciones."
+                    ),
+                    components=(comp,),
+                    point=pt_key(terminal_a.scene_pos()),
+                ))
+
         for comp in comps:
             if not isinstance(comp, (Motor3P, Motor3P_YD)):
                 continue
