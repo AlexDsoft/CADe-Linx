@@ -161,3 +161,47 @@ def test_union_neutro_tierra_solo_avisa_y_no_simula_disparo(app):
     assert neutral_earth.severity == "warning"
     assert "puesta a tierra" in neutral_earth.detail
     assert not any(d.severity == "error" for d in issues)
+
+
+@pytest.mark.parametrize("filename", [
+    "inversion_giro_kmf_kmr.cade",
+    "arranque_estrella_triangulo_temporizado.cade",
+])
+def test_maniobras_correctas_no_disparan_diagnosticos_criticos(app, filename):
+    """La detección no debe impedir ejercicios válidos en estado activo."""
+    data = json.loads((
+        Path(__file__).resolve().parents[1] / "examples" / filename
+    ).read_text(encoding="utf-8"))
+    sc = SchematicScene()
+    restore_scene_from_dict(sc, data)
+    sim = CircuitSimulator(sc)
+    sim.reset()
+    breakers = {
+        comp.label: comp for comp in sc.items()
+        if comp.__class__.__name__ in ("Breaker1P", "Breaker3P")
+    }
+    for qf in breakers.values():
+        qf.active_state = True
+    start = next(
+        c for c in sc.items()
+        if c.__class__.__name__ == "PushButtonNO" and c.label == "S1"
+    )
+    stop = next(
+        c for c in sc.items()
+        if c.__class__.__name__ == "PushButtonNC" and c.label == "S0"
+    )
+    for _ in range(3):
+        sim.step(0.1)
+        assert not any(d.severity == "error" for d in analyze_scene(sc))
+    start.active_state = True
+    for _ in range(5):
+        sim.step(0.1)
+        assert not any(d.severity == "error" for d in analyze_scene(sc))
+    start.active_state = False
+    for _ in range(36):
+        sim.step(0.1)
+        assert not any(d.severity == "error" for d in analyze_scene(sc))
+    stop.active_state = True
+    for _ in range(5):
+        sim.step(0.1)
+        assert not any(d.severity == "error" for d in analyze_scene(sc))
