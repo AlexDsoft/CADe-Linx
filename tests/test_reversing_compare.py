@@ -190,7 +190,25 @@ def test_ejemplo_cade_publicado_en_repositorio(app):
     text_original = path.read_text(encoding="utf-8")
     data = json.loads(text_original)
     assert len(data["components"]) == 16
-    assert len(data["wires"]) == 35
+    assert len(data["wires"]) == 60
+    assert len(data["texts"]) == 2
+
+    # Disposición docente obligatoria: fuerza izquierda, mando derecha.
+    force_types = {"PowerSupply3P", "Contactor3P", "ThermalRelay3P", "Motor3P"}
+    left = [c["x"] for c in data["components"] if c["type"] in force_types]
+    right = [c["x"] for c in data["components"] if c["type"] not in force_types]
+    assert max(left) < min(right)
+    assert data["metadata"]["system"] == "FUERZA IZQUIERDA / MANDO DERECHA"
+
+    # No se admiten diagonales, trazos nulos ni conexiones redundantes.
+    unique_edges = set()
+    for w in data["wires"]:
+        a, b = (w["x1"], w["y1"]), (w["x2"], w["y2"])
+        assert a != b
+        assert a[0] == b[0] or a[1] == b[1]
+        key = tuple(sorted((a, b)))
+        assert key not in unique_edges
+        unique_edges.add(key)
 
     steps = compare_file(path, [
         {}, {"S1": True}, {"S1": False},
