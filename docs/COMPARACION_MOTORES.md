@@ -18,7 +18,7 @@ el motor nuevo y comparar sus estados por cada maniobra.
 
 ## Soporte actual
 
-El adaptador admite **mando monofásico y arranque directo trifásico**:
+El adaptador admite **mando monofásico, fuerza trifásica y arranque estrella-triángulo temporizado**:
 
 - fuentes `PowerSupply1P`, `PowerSupply3P` y `PowerSupply3PN`
   (230 V fase-neutro y 400 V entre fases);
@@ -29,6 +29,10 @@ El adaptador admite **mando monofásico y arranque directo trifásico**:
 - contactores `Contactor3P` y motor `Motor3P` de tres bornes U1/V1/W1;
   dos contactores pueden cablearse para invertir L1/L3, con enclavamientos
   eléctricos cruzados mediante contactos `AuxContactNC`;
+- `Motor3P_YD` de seis bornes (U1, V1, W1, W2, U2, V2),
+  `TimerCoilTON`, `TimerContactTON_NC` y `TimerContactTON_NO`.
+  El núcleo distingue **ESTRELLA**, **TRIANGULO** y **PARADO**,
+  y actualiza el temporizador una vez por cada avance de tiempo.
 - relé `ThermalRelay3P`, más contactos `AuxThermalNC` (95-96)
   y `AuxThermalNO` (97-98). El disparo térmico es una **entrada
   manual** (`F1=1`), no un cálculo de corriente.
@@ -88,10 +92,21 @@ En este caso borra los estados de bobinas y registra
 `SHORT_CIRCUIT` o `UNSTABLE_LOOP`. Esto no sustituye un
 enclavamiento mecánico físico ni modela los tiempos de apertura.
 
-**No soporta aún** motor de seis bornes Y/Δ, temporizadores,
-elementos dobles o protecciones magnetotérmicas. No modela frenado,
-inercia, deslizamiento o sentido mecánico de eje. Los componentes
-no soportados generan un error explícito; no se eliminan silenciosamente.
+**Ejemplo estrella-triángulo:** `examples/arranque_estrella_triangulo_temporizado.cade`.
+Incluye magnetotérmico QF1 tripolar, QF2 monopolar, contacto del relé térmico
+F1 (95-96) **antes del pulsador S0**, KM1 principal, KMY estrella,
+KMD triángulo, motor de seis bornes y KT1 TON ajustado a 3,0 s.
+En `metadata.break_before_make` figuran los dos contactores KMY/KMD:
+el motor digital garantiza **un ciclo completo de transición**, sin
+energizarlos simultáneamente. El circuito gráfico heredado también presenta
+una etapa de transición, que se comprueba por pruebas de regresión.
+
+**No soporta aún** estrella-triángulo con rampas eléctricas realistas,
+conmutación de la velocidad, efectos de impedancia de devanados,
+elementos dobles o modelos de protección por corriente real.
+La indicación del motor es una comprobación de continuidad y de
+secuencia de fases, no de corriente, par o velocidad física. Los
+componentes no soportados generan un error explícito.
 
 Las etiquetas de pulsadores deben ser únicas. La geometría se cuantiza
 a 5 píxeles para concordar con el motor actual. Los puntos en un
@@ -129,8 +144,8 @@ finales**, no de tiempos de respuesta.
 
 ## Antes de sustituir el motor antiguo
 
-1. Ampliar gradualmente la compatibilidad eléctrica (temporizadores,
-   motores de seis bornes, enclavamientos mecánicos y protecciones).
+1. Ampliar gradualmente la compatibilidad eléctrica (enclavamientos
+   mecánicos, más temporizadores y protecciones con modelos de corriente).
 2. Aumentar fixtures reales `.cade` y contrastar maniobras correctas y
    fallidas (incluidos cortocircuitos e interbloqueos).
 3. Mantener el motor original como referencia; documentar diferencias
