@@ -22,6 +22,8 @@ El adaptador admite **mando monofásico y arranque directo trifásico**:
 
 - fuentes `PowerSupply1P`, `PowerSupply3P` y `PowerSupply3PN`
   (230 V fase-neutro y 400 V entre fases);
+- magnetotérmicos `Breaker1P` y `Breaker3P` (contactos manuales
+  abiertos por defecto; no calculan corriente de defecto);
 - pulsadores e interruptores simples NA/NC y auxiliares KM NA/NC;
 - bobina `ContactorCoil`, piloto `PilotLamp` y fusible `Fuse1P`;
 - contactores `Contactor3P` y motor `Motor3P` de tres bornes U1/V1/W1;
@@ -49,6 +51,28 @@ verticales y puntos de unión en las derivaciones, sin segmentos
 diagonales ni cables duplicados. Los pulsadores S1/S2 ordenan ambos
 sentidos y sus auxiliares NC proporcionan enclavamiento cruzado.
 El circuito debe pasar por PARO antes de invertir.
+
+### Orden docente obligatorio de protecciones
+
+- **Fuerza:** L1/L2/L3 → magnetotérmico tripolar **QF1** →
+  contactores KMF/KMR → relé térmico **F1** → motor M1.
+- **Mando:** L → magnetotérmico monopolar **QF2** →
+  auxiliar NC del térmico **F1 (95-96)** → pulsador NC de paro
+  **S0 (11-12)** → pulsadores NA y enclavamientos → bobinas → N.
+
+En otros esquemas docentes se admite un **guardamotor** adecuado en lugar
+de la protección de fuerza, con la correspondiente coordinación de
+protecciones y el esquema de mando acorde al equipo elegido.
+El auxiliar de disparo térmico que se utilice en el mando se dibujará
+**inmediatamente después de la protección de mando y antes del paro NC**.
+
+**Prueba manual:** al pulsar «Simular», QF1 y QF2 están abiertos.
+Cierra ambos magnetotérmicos antes de ordenar MARCHA. Abrir QF1
+corta la alimentación de potencia pero el mando puede seguir activado;
+abrir QF2 corta el mando y desenergiza los contactores. El contacto
+F1 (95-96) abre por disparo del térmico y deja sin tensión el
+circuito de mando posterior a él. El ejemplo utiliza interruptores
+ideales; no calcula calibres ni selectividad de protecciones.
 
 En la interfaz de la rama experimental, el símbolo `Motor3P` dibuja
 durante la simulación una **flecha curva horaria (DIRECTA)** o
