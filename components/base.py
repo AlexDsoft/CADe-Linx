@@ -131,12 +131,23 @@ class ElectricalComponent(QGraphicsObject):
         return QRectF(-60, -50, 120, 100)
 
     def itemChange(self, change, value):
+        if change == QGraphicsItem.GraphicsItemChange.ItemSceneHasChanged and self.scene():
+            # Un símbolo puede haber recibido setPos() ANTES de addItem().
+            # Su posición anterior válida será la que tiene en la escena.
+            self._last_elastic_pos = QPointF(self.pos())
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionChange and self.scene():
+            # Capturar la posición real antes del movimiento. El valor
+            # _last_elastic_pos puede estar desactualizado tras cargar un .cade.
+            self._pending_old_pos = QPointF(self.pos())
             new_pos = value
             return QPointF(round(new_pos.x() / 10) * 10, round(new_pos.y() / 10) * 10)
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged and self.scene():
-            old_pos = getattr(self, "_last_elastic_pos", None)
-            new_pos = value
+            old_pos = getattr(self, "_pending_old_pos", None)
+            if old_pos is None:
+                old_pos = getattr(self, "_last_elastic_pos", None)
+            if hasattr(self, "_pending_old_pos"):
+                del self._pending_old_pos
+            new_pos = QPointF(value)
             if (
                 old_pos is not None
                 and old_pos != new_pos
@@ -144,26 +155,40 @@ class ElectricalComponent(QGraphicsObject):
                 and not getattr(self.scene(), "_suppress_elastic", False)
             ):
                 delta = new_pos - old_pos
-                cur_scene = self.scene()
-                valid_p1 = []
-                for w in getattr(self, "_attached_wires_p1", []):
-                    if w is not None and w.scene() is cur_scene:
-                        if not w.isSelected():
-                            w.prepareGeometryChange()
-                            w.p1 = w.p1 + delta
-                            w.update()
-                        valid_p1.append(w)
-                self._attached_wires_p1 = valid_p1
-
-                valid_p2 = []
-                for w in getattr(self, "_attached_wires_p2", []):
-                    if w is not None and w.scene() is cur_scene:
-                        if not w.isSelected():
-                            w.prepareGeometryChange()
-                            w.p2 = w.p2 + delta
-                            w.update()
-                        valid_p2.append(w)
-                self._attached_wires_p2 = valid_p2
+                scene = self.scene()
+                # No confiar en _attached_wires_*: su registro puede estar
+                # vacío tras abrir un archivo o después de una edición.
+                # Detectamos los bornes REALES a los que acababan los
+                # cables antes del movimiento del componente.
+                previous_terminals = [
+                    terminal.scene_pos() - delta
+                    for terminal in self.terminals
+                ]
+                attached_p1 = []
+                attached_p2 = []
+                for wire in scene.items():
+                    if not isinstance(wire, Wire):
+                        continue
+                    move_p1 = any(
+                        (wire.p1 - pos).manhattanLength() < 3
+                        for pos in previous_terminals
+                    )
+                    move_p2 = any(
+                        (wire.p2 - pos).manhattanLength() < 3
+                        for pos in previous_terminals
+                    )
+                    if not (move_p1 or move_p2):
+                        continue
+                    wire.prepareGeometryChange()
+                    if move_p1:
+                        wire.p1 = QPointF(wire.p1 + delta)
+                        attached_p1.append(wire)
+                    if move_p2:
+                        wire.p2 = QPointF(wire.p2 + delta)
+                        attached_p2.append(wire)
+                    wire.update()
+                self._attached_wires_p1 = attached_p1
+                self._attached_wires_p2 = attached_p2
             self._last_elastic_pos = QPointF(new_pos)
         return super().itemChange(change, value)
 
