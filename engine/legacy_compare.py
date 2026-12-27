@@ -18,8 +18,8 @@ from PyQt6.QtWidgets import QApplication
 from canvas.sheet import SchematicScene
 from components.base import ElectricalComponent
 from components.library import (
-    ContactorCoil, Motor3P, PilotLamp, PushButtonNO, PushButtonNC,
-    SwitchNO, SwitchNC, ThermalRelay3P,
+    Breaker1P, Breaker3P, ContactorCoil, Motor3P, PilotLamp,
+    PushButtonNO, PushButtonNC, SwitchNO, SwitchNC, ThermalRelay3P,
 )
 from engine.cade_adapter import CadeAdapterError, adapt_cade
 from engine.digital_core import DigitalSimulator
@@ -27,7 +27,10 @@ from engine.simulator import CircuitSimulator
 from engine.storage import restore_scene_from_dict
 
 
-_INPUT_TYPES = (PushButtonNO, PushButtonNC, SwitchNO, SwitchNC, ThermalRelay3P)
+_INPUT_TYPES = (
+    PushButtonNO, PushButtonNC, SwitchNO, SwitchNC,
+    ThermalRelay3P, Breaker1P, Breaker3P,
+)
 
 
 @dataclass(frozen=True)
