@@ -83,3 +83,31 @@ def test_motor_sin_alimentacion_no_muestra_averia_falsa(app):
     assert not window.diagnostic_panel.isVisible()
     window.stop_simulation()
     window.close()
+
+
+def test_propiedades_bloqueadas_si_simulacion_pausada_por_corto(app):
+    """Pausar por fallo no debe permitir editar como si estuviera detenido."""
+    window = MainWindow()
+    source = PowerSupply1P("X1")
+    source.setPos(QPointF(200, 150))
+    window.scene.addItem(source)
+    window.scene.addItem(Wire(
+        source.t_l.scene_pos(), source.t_n.scene_pos()
+    ))
+    window.start_simulation()
+    assert window._simulation_fault_paused
+    assert not window.sim_timer.isActive()
+    source.setSelected(True)
+    window.refresh_properties_panel()
+    assert not window.grp_prop_comp.isEnabled()
+
+    label_before = source.label
+    window.prop_comp_label.setText("MODIFICADO")
+    window._apply_comp_props()
+    assert source.label == label_before
+
+    window.stop_simulation()
+    source.setSelected(True)
+    window.refresh_properties_panel()
+    assert window.grp_prop_comp.isEnabled()
+    window.close()
