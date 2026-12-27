@@ -49,12 +49,24 @@ class Motor3P:
 
 
 @dataclass(frozen=True)
+class Motor3P_YD:
+    """Motor de 6 bornes: el solver no une internamente sus devanados."""
+    id: str
+    u1: str
+    v1: str
+    w1: str
+    w2: str
+    u2: str
+    v2: str
+
+
+@dataclass(frozen=True)
 class Contact:
     id: str
     a: str
     b: str
     control: str
-    control_kind: str = "input"  # "input" o "coil"
+    control_kind: str = "input"  # "input", "coil" o "timer"
     normally_closed: bool = False
 
 
@@ -67,6 +79,16 @@ class Coil:
 
 
 @dataclass(frozen=True)
+class TimerTON:
+    """Temporizador a la conexión; avance temporal entre llamadas step()."""
+    id: str
+    a1: str
+    a2: str
+    delay_sec: float = 3.0
+    nominal_voltage: float = 230.0
+
+
+@dataclass(frozen=True)
 class Circuit:
     wires: tuple[Wire, ...] = ()
     sources: tuple[VoltageSource, ...] = ()
@@ -74,6 +96,8 @@ class Circuit:
     coils: tuple[Coil, ...] = ()
     three_phase_sources: tuple[VoltageSource3P, ...] = ()
     motors: tuple[Motor3P, ...] = ()
+    yd_motors: tuple[Motor3P_YD, ...] = ()
+    timers: tuple[TimerTON, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -94,6 +118,8 @@ class Snapshot:
     )
     running_motors: frozenset[str] = field(default_factory=frozenset)
     motor_directions: Mapping[str, str] = field(default_factory=dict)
+    motor_modes: Mapping[str, str] = field(default_factory=dict)
+    timer_elapsed: Mapping[str, float] = field(default_factory=dict)
 
 
 class DigitalSimulator:
@@ -109,33 +135,51 @@ class DigitalSimulator:
         if len(self._sources) != len(all_sources):
             raise ValueError("Identificadores de fuente duplicados")
         ids = [coil.id for coil in circuit.coils]
+        timer_ids = [timer.id for timer in circuit.timers]
+        if len(set(timer_ids)) != len(timer_ids):
+            raise ValueError("Identificadores de temporizador duplicados")
+        if set(ids) & set(timer_ids):
+            raise ValueError("Identificador compartido entre bobina y temporizador")
+        if any(timer.delay_sec <= 0 for timer in circuit.timers):
+            raise ValueError("Los retardos TON deben ser positivos")
         if len(set(ids)) != len(ids):
             raise ValueError("Identificadores de bobina duplicados")
-        mids = [motor.id for motor in circuit.motors]
+        mids = [motor.id for motor in circuit.motors + circuit.yd_motors]
         if len(set(mids)) != len(mids):
             raise ValueError("Identificadores de motor duplicados")
         cids = [contact.id for contact in circuit.contacts]
         if len(set(cids)) != len(cids):
             raise ValueError("Identificadores de contacto duplicados")
         for contact in circuit.contacts:
-            if contact.control_kind not in ("input", "coil"):
+            if contact.control_kind not in ("input", "coil", "timer"):
                 raise ValueError(f"Tipo de control desconocido: {contact.control_kind}")
             if contact.control_kind == "coil" and contact.control not in ids:
                 raise ValueError(f"Bobina inexistente para contacto {contact.id}")
+            if contact.control_kind == "timer" and contact.control not in timer_ids:
+                raise ValueError(f"TON inexistente para contacto {contact.id}")
         self._coils: dict[str, bool] = {}
+        self._timer_elapsed: dict[str, float] = {}
+        self._timer_on: dict[str, bool] = {}
         self.reset()
 
     def reset(self):
         self._coils = {coil.id: False for coil in self.circuit.coils}
+        self._timer_elapsed = {timer.id: 0.0 for timer in self.circuit.timers}
+        self._timer_on = {timer.id: False for timer in self.circuit.timers}
 
     def _contact_closed(
-        self, contact: Contact, inputs: Mapping[str, bool], states: Mapping[str, bool]
+        self,
+        contact: Contact,
+        inputs: Mapping[str, bool],
+        states: Mapping[str, bool],
+        timed: Mapping[str, bool],
     ) -> bool:
-        value = bool(
-            inputs.get(contact.control, False)
-            if contact.control_kind == "input"
-            else states.get(contact.control, False)
-        )
+        if contact.control_kind == "input":
+            value = bool(inputs.get(contact.control, False))
+        elif contact.control_kind == "timer":
+            value = bool(timed.get(contact.control, False))
+        else:
+            value = bool(states.get(contact.control, False))
         return not value if contact.normally_closed else value
 
     def _nets(self, closed: frozenset[str]):
@@ -147,6 +191,8 @@ class DigitalSimulator:
             nodes.update((contact.a, contact.b))
         for coil in self.circuit.coils:
             nodes.update((coil.a1, coil.a2))
+        for timer in self.circuit.timers:
+            nodes.update((timer.a1, timer.a2))
         for source in self.circuit.sources:
             nodes.update((source.l, source.n))
         for source in self.circuit.three_phase_sources:
@@ -157,6 +203,8 @@ class DigitalSimulator:
                 nodes.add(source.pe)
         for motor in self.circuit.motors:
             nodes.update((motor.u1, motor.v1, motor.w1))
+        for motor in self.circuit.yd_motors:
+            nodes.update((motor.u1, motor.v1, motor.w1, motor.w2, motor.u2, motor.v2))
 
         parent = {node: node for node in nodes}
 
@@ -194,7 +242,8 @@ class DigitalSimulator:
             for node in nodes
         }
         conflicts = [root for root, values in potential_by_root.items() if len(values) > 1]
-        return potentials, conflicts
+        roots = {node: find(node) for node in nodes}
+        return potentials, conflicts, roots
 
     def _coil_voltage(
         self, coil: Coil, potentials: Mapping[str, frozenset[tuple[str, str]]]
@@ -217,10 +266,13 @@ class DigitalSimulator:
         return None
 
     def _motor_status(
-        self, potentials: Mapping[str, frozenset[tuple[str, str]]]
-    ) -> tuple[set[str], list[Diagnostic], dict[str, str]]:
+        self,
+        potentials: Mapping[str, frozenset[tuple[str, str]]],
+        roots: Mapping[str, str],
+    ) -> tuple[set[str], list[Diagnostic], dict[str, str], dict[str, str]]:
         running: set[str] = set()
         directions: dict[str, str] = {}
+        modes: dict[str, str] = {}
         diagnostics: list[Diagnostic] = []
         for motor in self.circuit.motors:
             connected = [
@@ -255,21 +307,70 @@ class DigitalSimulator:
                     "INVALID_MOTOR_PHASES",
                     f"{motor.id}: las tres fases deben ser distintas y de una misma fuente",
                 ))
-        return running, diagnostics, directions
+        for motor in self.circuit.yd_motors:
+            top_nodes = (motor.u1, motor.v1, motor.w1)
+            bottom_nodes = (motor.w2, motor.u2, motor.v2)
+            top_sets = [potentials.get(node, frozenset()) for node in top_nodes]
+            bottom_sets = [potentials.get(node, frozenset()) for node in bottom_nodes]
+            modes[motor.id] = "PARADO"
+            if not any(top_sets) and not any(bottom_sets):
+                continue
+            if not all(len(phase) == 1 for phase in top_sets):
+                diagnostics.append(Diagnostic(
+                    "PHASE_LOSS", f"{motor.id}: falta alguna fase en U1/V1/W1"
+                ))
+                continue
+            top = tuple(next(iter(phase)) for phase in top_sets)
+            if (len({token[0] for token in top}) != 1
+                    or {token[1] for token in top} != {"L1", "L2", "L3"}):
+                diagnostics.append(Diagnostic(
+                    "INVALID_MOTOR_PHASES", f"{motor.id}: fases incorrectas"
+                ))
+                continue
+            # Estrella: W2/U2/V2 conectados eléctricamente entre sí,
+            # pero no alimentados por una fase en el punto común.
+            star = (
+                len({roots.get(node) for node in bottom_nodes}) == 1
+                and all(not phase for phase in bottom_sets)
+            )
+            # Triángulo: W2 con U1, U2 con V1, V2 con W1.
+            delta = all(
+                len(phase) == 1 and next(iter(phase)) == top[i]
+                for i, phase in enumerate(bottom_sets)
+            )
+            if star:
+                modes[motor.id] = "ESTRELLA"
+                running.add(motor.id)
+            elif delta:
+                modes[motor.id] = "TRIANGULO"
+                running.add(motor.id)
+            elif any(bottom_sets):
+                diagnostics.append(Diagnostic(
+                    "INVALID_YD_CONNECTION",
+                    f"{motor.id}: conexiones W2/U2/V2 incompatibles con Y o Δ",
+                ))
+        return running, diagnostics, directions, modes
 
-    def step(self, inputs: Mapping[str, bool] | None = None) -> Snapshot:
+    def step(
+        self, inputs: Mapping[str, bool] | None = None, dt_sec: float = 0.1
+    ) -> Snapshot:
         """Resuelve los cambios de contactos/bobinas hasta converger.
 
         Las entradas manuales se mantienen solo durante esta llamada. La
         memoria de autoenclavamiento procede del estado anterior de bobinas.
         """
+        if dt_sec < 0:
+            raise ValueError("dt_sec no puede ser negativo")
         inputs = inputs or {}
         current = dict(self._coils)
-        seen: set[tuple[tuple[str, bool], ...]] = set()
+        timed = dict(self._timer_on)
+        time_accounted = False
+        elapsed_next = dict(self._timer_elapsed)
+        seen: set[tuple] = set()
         potentials: Mapping[str, frozenset[tuple[str, str]]] = {}
 
         for iteration in range(1, self.max_iterations + 1):
-            signature = tuple(sorted(current.items()))
+            signature = (tuple(sorted(current.items())), tuple(sorted(timed.items())))
             if signature in seen:
                 # Estado seguro ante oscilación: ninguna bobina queda enclavada.
                 self.reset()
@@ -288,9 +389,9 @@ class DigitalSimulator:
 
             closed = frozenset(
                 c.id for c in self.circuit.contacts
-                if self._contact_closed(c, inputs, current)
+                if self._contact_closed(c, inputs, current, timed)
             )
-            potentials, conflicts = self._nets(closed)
+            potentials, conflicts, roots = self._nets(closed)
             if conflicts:
                 # La persistencia anterior nunca debe mantener bobinas tras un fallo.
                 self.reset()
@@ -322,8 +423,33 @@ class DigitalSimulator:
                     updated[coil.id] = True
 
             if updated == current:
+                if not time_accounted:
+                    for timer in self.circuit.timers:
+                        voltage = self._coil_voltage(
+                            Coil(timer.id, timer.a1, timer.a2, timer.nominal_voltage),
+                            potentials,
+                        )
+                        powered = (
+                            voltage is not None
+                            and abs(voltage - timer.nominal_voltage) <= timer.nominal_voltage * 0.1
+                        )
+                        elapsed_next[timer.id] = (
+                            self._timer_elapsed[timer.id] + dt_sec if powered else 0.0
+                        )
+                    next_timed = {
+                        timer.id: elapsed_next[timer.id] + 1e-9 >= timer.delay_sec
+                        for timer in self.circuit.timers
+                    }
+                    time_accounted = True
+                    if next_timed != timed:
+                        timed = next_timed
+                        continue  # Reevaluar contactos temporizados sin avanzar tiempo otra vez.
                 self._coils = updated
-                motors_running, motor_errors, motor_directions = self._motor_status(potentials)
+                self._timer_elapsed = elapsed_next
+                self._timer_on = timed
+                motors_running, motor_errors, motor_directions, motor_modes = self._motor_status(
+                    potentials, roots
+                )
                 return Snapshot(
                     energized_coils=frozenset(k for k, v in updated.items() if v),
                     closed_contacts=closed,
@@ -333,6 +459,8 @@ class DigitalSimulator:
                     potentials=potentials,
                     running_motors=frozenset(motors_running),
                     motor_directions=motor_directions,
+                    motor_modes=motor_modes,
+                    timer_elapsed=dict(self._timer_elapsed),
                 )
             current = updated
 
