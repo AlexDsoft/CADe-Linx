@@ -12,7 +12,7 @@ import pytest
 from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QApplication
 
-from components.base import Wire
+from components.base import Wire, FreeTextItem
 from components.library import (
     AuxContactNO, ContactorCoil, PowerSupply1P,
     PushButtonNC, PushButtonNO,
@@ -132,4 +132,68 @@ def test_localizacion_manual_de_error_y_restauracion_del_encuadre(app):
     window.stop_simulation()
     app.processEvents()
     assert_same_camera(view, initial)
+    window.close()
+
+
+def test_stop_restores_positions_if_some_runtime_code_moves_items(app):
+    """También proteger ante cambios accidentales reales, no solo el encuadre."""
+    window = MainWindow()
+    window.resize(1150, 800)
+    window.show()
+    app.processEvents()
+    supply, start, wires = prepare_faulty_sheet(window)
+    label = FreeTextItem("PRUEBA DEL ALUMNO")
+    label.setPos(QPointF(480, 850))
+    window.scene.addItem(label)
+    view = window.view
+    before = serialize_scene_to_dict(window.scene)
+    before_rect = window.scene.sceneRect()
+    before_dirty = window.current_tab().dirty
+    window.start_simulation()
+    assert window._simulation_fault_paused
+
+    # Simular una regresión futura: una rutina desplaza accidentalmente
+    # objetos y rompe los extremos de cable con geometría independiente.
+    window.scene._suppress_elastic = True
+    try:
+        supply.setPos(supply.pos() + QPointF(80, 120))
+        start.setPos(start.pos() + QPointF(-40, 30))
+        label.setPos(label.pos() + QPointF(100, 40))
+        wires[1].prepareGeometryChange()
+        wires[1].p1 += QPointF(50, 0)
+        wires[1].p2 += QPointF(0, 80)
+        wires[1].update()
+        window.scene.setSceneRect(0, 0, 2300, 1700)
+    finally:
+        window.scene._suppress_elastic = False
+
+    assert serialize_scene_to_dict(window.scene) != before
+    window.stop_simulation()
+    app.processEvents()
+    assert serialize_scene_to_dict(window.scene) == before
+    assert window.scene.sceneRect() == before_rect
+    assert window.current_tab().dirty == before_dirty
+    assert window._simulation_geometry_repairs >= 4
+    assert not window.sim_timer.isActive()
+    window.close()
+
+
+def test_stop_does_not_create_connections_that_student_did_not_draw(app):
+    """No se reconectan automáticamente bornes abiertos durante el reset."""
+    window = MainWindow()
+    window.show()
+    app.processEvents()
+    source = PowerSupply1P("X1")
+    source.setPos(QPointF(240, 160))
+    stop = PushButtonNC("S0")
+    stop.setPos(QPointF(240, 440))
+    window.scene.addItem(source)
+    window.scene.addItem(stop)
+    before = serialize_scene_to_dict(window.scene)
+    assert before["wires"] == []
+    window.start_simulation()
+    window.stop_simulation()
+    app.processEvents()
+    assert serialize_scene_to_dict(window.scene) == before
+    assert len([w for w in window.scene.items() if isinstance(w, Wire)]) == 0
     window.close()
