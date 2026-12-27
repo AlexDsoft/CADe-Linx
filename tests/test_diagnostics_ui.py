@@ -34,6 +34,13 @@ def test_corto_pausa_simulacion_y_resalta_cable(app):
     assert wire.diagnostic_level == "error"
     assert window.btn_stop.isEnabled()
     assert "Fallo eléctrico" in window.lbl_mode.text()
+    assert window.btn_diagnostics.isVisible() or not window.isVisible()
+    # Tras ocultar el panel se puede abrir sin reiniciar la simulación.
+    window.btn_diagnostics.click()
+    assert not window.diagnostic_panel.isVisible()
+    window.btn_diagnostics.click()
+    assert window.diagnostic_panel.isVisible() or not window.isVisible()
+    assert window._diagnostics[0].code == "CORTOCIRCUITO_FASE_NEUTRO"
 
     window.stop_simulation()
     assert wire.diagnostic_level is None
