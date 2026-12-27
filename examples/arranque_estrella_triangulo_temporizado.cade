@@ -4,7 +4,13 @@
     "author": "CADe Linx - pruebas experimentales",
     "system": "FUERZA IZQUIERDA / MANDO DERECHA",
     "width": 2100,
-    "height": 1360
+    "height": 1360,
+    "break_before_make": [
+      [
+        "KMY",
+        "KMD"
+      ]
+    ]
   },
   "components": [
     {
