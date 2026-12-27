@@ -32,6 +32,9 @@ class SchematicScene(QGraphicsScene):
         self.meta_project = "ARRANQUE DIRECTO MOTOR TRIFASICO"
         self.meta_author = "ALUMNO / PROFESOR"
         self.meta_system = "CADe Linx"
+        # Enclavamientos de seguridad declarados por la hoja .cade.
+        # Conservarlos al abrir, editar y guardar; no añadir ninguno por defecto.
+        self.meta_break_before_make = []
         self.grid_mode = "dots"  # "dots", "lines", "none"
         self._suppress_elastic = False
 
