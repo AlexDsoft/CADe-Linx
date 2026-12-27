@@ -98,6 +98,8 @@ class MainWindow(QMainWindow):
         # un panel y/o centrar la vista; nunca debe alterar el encuadre
         # del alumno al volver a edición.
         self._simulation_view_center = None
+        self._simulation_geometry_snapshot = None
+        self._simulation_geometry_repairs = 0
 
         self.sim_timer = QTimer(self)
         self.sim_timer.setInterval(100)
@@ -2209,6 +2211,79 @@ class MainWindow(QMainWindow):
     # ==========================================
     # SIMULACIÓN
     # ==========================================
+    @staticmethod
+    def _capture_simulation_geometry(tab):
+        """Fotografía INMUTABLE de la geometría, sin reconstruir el .cade.
+
+        Ninguna maniobra eléctrica debe escribir en el dibujo del alumno.
+        Los cables se guardan por extremos, pues Wire usa coordenadas
+        absolutas y no la posición del QGraphicsItem.
+        """
+        items = {}
+        for item in tab.scene.items():
+            if getattr(item, "_is_ghost", False):
+                continue
+            if isinstance(item, Wire):
+                items[item] = (
+                    "wire", QPointF(item.p1), QPointF(item.p2)
+                )
+            elif isinstance(item, (ElectricalComponent, FreeTextItem)):
+                items[item] = ("position", QPointF(item.pos()))
+        return (QRectF(tab.scene.sceneRect()), items)
+
+    def _restore_simulation_geometry(self, tab):
+        """Reparar SOLO las coordenadas alteradas por la simulación.
+
+        No mueve elementos correctos, no auto-conecta bornes abiertos,
+        ni crea un proyecto nuevo; evita cambios en Deshacer y .cade.
+        """
+        snapshot = self._simulation_geometry_snapshot
+        self._simulation_geometry_snapshot = None
+        self._simulation_geometry_repairs = 0
+        if snapshot is None or tab is None:
+            return
+
+        original_rect, saved_items = snapshot
+        scene = tab.scene
+        prior_suppression = scene._suppress_elastic
+        scene._suppress_elastic = True
+        try:
+            # Los componentes y anotaciones se restauran antes que los
+            # extremos de los cables, sin activar el arrastre elástico.
+            for item, state in saved_items.items():
+                if state[0] != "position" or item.scene() is not scene:
+                    continue
+                original = state[1]
+                if item.pos() != original:
+                    item.setPos(QPointF(original))
+                    if isinstance(item, ElectricalComponent):
+                        item._last_elastic_pos = QPointF(item.pos())
+                    self._simulation_geometry_repairs += 1
+
+            for item, state in saved_items.items():
+                if state[0] != "wire" or item.scene() is not scene:
+                    continue
+                p1, p2 = state[1], state[2]
+                if item.p1 != p1 or item.p2 != p2:
+                    item.prepareGeometryChange()
+                    item.p1 = QPointF(p1)
+                    item.p2 = QPointF(p2)
+                    item.update()
+                    self._simulation_geometry_repairs += 1
+
+            if scene.sceneRect() != original_rect:
+                scene.setSceneRect(original_rect)
+                self._simulation_geometry_repairs += 1
+        finally:
+            scene._suppress_elastic = prior_suppression
+
+        if self._simulation_geometry_repairs:
+            print(
+                "CADe Linx: se han recuperado "
+                f"{self._simulation_geometry_repairs} alteraciones "
+                "de geometría producidas durante la simulación."
+            )
+
     def start_simulation(self):
         tab = self.current_tab()
         if not tab:
@@ -2222,6 +2297,8 @@ class MainWindow(QMainWindow):
         self._render_diagnostics(())
         self.reset_tool_selection()
         tab.scene.clearSelection()
+        self._simulation_geometry_snapshot = self._capture_simulation_geometry(tab)
+        self._simulation_geometry_repairs = 0
         tab.view.is_simulating = True
         self._active_sim_tab = tab
         self.btn_sim.setEnabled(False)
@@ -2245,6 +2322,7 @@ class MainWindow(QMainWindow):
             sim_tab.view.is_simulating = False
             sim_tab.scene.clearSelection()
             sim_tab.simulator.reset()
+            self._restore_simulation_geometry(sim_tab)
             if saved_view_center is not None:
                 # Restaurar la cámara después de ocultar el panel.
                 # No se reconstruye la escena ni se cambia el zoom.
