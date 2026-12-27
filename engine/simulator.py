@@ -15,6 +15,24 @@ def pt_key(pt):
     return (round(pt.x() / 5) * 5, round(pt.y() / 5) * 5)
 
 
+def control_voltage(p1, p2):
+    """Tensión teórica entre potenciales del sistema didáctico 230/400 V.
+
+    None significa que NO hay tensión conocida y admisible; no se
+    presupone alimentación ni fallo cuando un circuito está abierto.
+    No es un cálculo de corriente, cargas o caída de tensión.
+    """
+    if p1 is None or p2 is None or p1 == p2:
+        return None
+    terminals = {p1, p2}
+    phases = {"L1", "L2", "L3"}
+    if "N" in terminals and len(terminals & phases) == 1:
+        return 230.0
+    if len(terminals) == 2 and terminals <= phases:
+        return 400.0
+    return None
+
+
 class CircuitSimulator:
     def __init__(self, scene):
         self.scene = scene
@@ -159,7 +177,16 @@ class CircuitSimulator:
                     p1 is not None and p2 is not None and p1 != p2
                     and "PE" not in (p1, p2)
                 )
-                c.energized = has_diff
+                if isinstance(c, ContactorCoil):
+                    actual = control_voltage(p1, p2)
+                    nominal = float(getattr(c, "nominal_voltage", 230.0))
+                    c.energized = (
+                        actual is not None
+                        and nominal > 0
+                        and abs(actual - nominal) <= nominal * 0.1
+                    )
+                else:
+                    c.energized = has_diff
 
                 if isinstance(c, (ContactorCoil, TimerCoilTON, TimerCoilTOF)) and c.energized:
                     active_coils.add(c.label.strip().upper())
