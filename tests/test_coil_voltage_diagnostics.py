@@ -152,4 +152,6 @@ def test_propiedades_perm_iten_editar_tension(app):
     window._apply_comp_props()
     assert coil.nominal_voltage == 24.0
     assert window.current_tab().dirty
+    # El test no debe abrir un diálogo modal de "guardar cambios".
+    window.current_tab().dirty = False
     window.close()
