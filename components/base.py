@@ -40,6 +40,7 @@ class Wire(QGraphicsItem):
         self.label = ""
         self.energized = False
         self.potential = None
+        self.diagnostic_level = None
         self.junction_p1 = False
         self.junction_p2 = False
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
@@ -53,7 +54,11 @@ class Wire(QGraphicsItem):
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         sim_active = bool(self.scene() and any(getattr(v, "is_simulating", False) for v in self.scene().views()))
-        if self.isSelected() and not sim_active:
+        if self.diagnostic_level == "error":
+            pen = QPen(QColor("#DC2626"), 5.0, Qt.PenStyle.DashLine)
+        elif self.diagnostic_level == "warning":
+            pen = QPen(QColor("#D97706"), 4.0, Qt.PenStyle.DashLine)
+        elif self.isSelected() and not sim_active:
             pen = QPen(QColor("#2563EB"), 3.0, Qt.PenStyle.DashLine)
         elif self.energized:
             if self.potential == "N":
@@ -99,6 +104,7 @@ class ElectricalComponent(QGraphicsObject):
         self.is_simulating = False
         self.energized = False
         self.active_state = False
+        self.diagnostic_level = None
         self._is_ghost = False
         self._is_thumbnail = False
         self._last_elastic_pos = QPointF(0, 0)
@@ -177,7 +183,12 @@ class ElectricalComponent(QGraphicsObject):
         painter.setPen(QPen(QColor("#0F172A"), 1.2))
         painter.drawText(label_offset, self.label)
 
-        if self.isSelected() and not self.is_simulating:
+        if self.diagnostic_level in ("error", "warning"):
+            color = QColor("#DC2626" if self.diagnostic_level == "error" else "#D97706")
+            painter.setPen(QPen(color, 2.2, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(self.boundingRect().adjusted(8, 8, -8, -8), 5, 5)
+        elif self.isSelected() and not self.is_simulating:
             painter.setPen(QPen(QColor("#2563EB"), 1.4, Qt.PenStyle.DashLine))
             painter.setBrush(QBrush(QColor(37, 99, 235, 16)))
             painter.drawRoundedRect(self.boundingRect().adjusted(4, 4, -4, -4), 4, 4)
