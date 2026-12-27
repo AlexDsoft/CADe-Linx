@@ -51,6 +51,7 @@ conexiones o corregirlas explícitamente.
 | `CONTACTO_FASE_TIERRA` | Error | Fase unida directamente al conductor PE |
 | `UNION_NEUTRO_TIERRA` | Aviso | Unión N-PE: debe analizarse según sistema de puesta a tierra y ubicación |
 | `PERDIDA_FASE` | Aviso | Motor con alguna fase presente, pero no las tres |
+| `TENSION_INCORRECTA_BOBINA` | Aviso | Bobina o temporizador conectado a 230/400 V incompatible con su tensión nominal |
 | `FASES_REPETIDAS` | Aviso | Motor con alimentación incorrecta o fases repetidas |
 | `DERIVACION_SIN_NODO` | Aviso | Extremo de cable sobre otro segmento no dividido: comprobar continuidad |
 | `EXTREMO_LIBRE` | Información | Extremo de cable sin otro cable ni borne; puede ser un montaje sin terminar |
@@ -86,9 +87,17 @@ avisará de problemas detectables.
 
 - No se calculan impedancias, intensidades, calentamiento, tiempos de
   respuesta físicos, ni curvas de las protecciones.
-- No se validan aún todas las tensiones nominales de componentes en el
-  motor gráfico heredado; el motor digital independiente tiene pruebas
-  de tensión, pero sus diagnósticos todavía no se muestran aquí.
+- **Bobinas y temporizadores:** la tensión nominal se edita en
+  **Propiedades → Tensión bobina (V)**, por defecto 230 V.
+  Se guarda en el archivo `.cade` y la comprueban ambos motores.
+  Para fuentes monofásicas y trifásicas existentes, el modelo eléctrico
+  reconoce 230 V entre fase y neutro y 400 V entre fases.
+  Una bobina de 24 V conectada a 230 V no se energiza en el simulador
+  y genera aviso; no se simula su posible daño físico. No se diagnostica
+  como fallo una bobina simplemente desenergizada.
+  **Todavía no hay una alimentación configurable de 24 V** y no se
+  calculan caídas de tensión reales; el aviso solo se aplica cuando
+  ambos bornes tienen alimentación identificable de la misma fuente.
 - La identificación del trayecto del fallo es orientativa; en circuitos
   ramificados puede haber varios caminos posibles.
 - Las conexiones creadas sobre un cable no dividido requieren
