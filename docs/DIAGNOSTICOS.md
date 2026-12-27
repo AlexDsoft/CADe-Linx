@@ -12,8 +12,17 @@ protecciones. La interfaz muestra el resultado en el panel inferior
 **Diagnósticos**. Un botón de la barra superior permite ocultarlo y
 volver a mostrarlo, sin reiniciar la simulación.
 
-Al seleccionar un aviso se señalan los cables o componentes implicados
-y la vista se desplaza a la zona de interés.
+El panel selecciona automáticamente el primer aviso para **resaltarlo**,
+pero **no desplaza el lienzo sin intervención del alumno**. Cuando el alumno
+pulsa expresamente un aviso, la vista centra la zona del defecto para
+facilitar su localización. Al pulsar **Detener**, CADe-Linx recupera
+el encuadre que tenía antes de iniciar la simulación.
+
+Entrar en simulación, mostrar una avería y salir del modo simulación
+**no debe modificar coordenadas de componentes, extremos de cables,
+zoom, historial Deshacer o archivo .cade**. Las pruebas de regresión
+`tests/test_simulation_layout_integrity.py` comprueban esas propiedades
+con una escena que incluye componentes conectados y sueltos.
 
 ## Diagnósticos implementados
 
