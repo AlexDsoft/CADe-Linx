@@ -1033,6 +1033,18 @@ class MainWindow(QMainWindow):
 
         a_lay.addStretch(1)
 
+        self.btn_diagnostics = QPushButton("⚠ Diagnósticos")
+        self.btn_diagnostics.setToolTip(
+            "Mostrar u ocultar los avisos eléctricos del circuito"
+        )
+        self.btn_diagnostics.setVisible(False)
+        self.btn_diagnostics.clicked.connect(
+            lambda: self.diagnostic_panel.setVisible(
+                not self.diagnostic_panel.isVisible()
+            )
+        )
+        a_lay.addWidget(self.btn_diagnostics)
+
         self.btn_sim = QPushButton("▶  Simular")
         self.btn_sim.setObjectName("BtnSimular")
         self.btn_sim.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1185,6 +1197,10 @@ class MainWindow(QMainWindow):
             f"Diagnósticos: {count_error} errores · {count_warn} avisos"
         )
         self.diagnostic_panel.setVisible(bool(diagnostics))
+        self.btn_diagnostics.setVisible(bool(diagnostics))
+        self.btn_diagnostics.setText(
+            f"⚠ Diagnósticos ({len(diagnostics)})"
+        )
         if diagnostics:
             self.diagnostics_list.setCurrentRow(0)
 
