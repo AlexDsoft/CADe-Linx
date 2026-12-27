@@ -24,6 +24,24 @@ zoom, historial Deshacer o archivo .cade**. Las pruebas de regresión
 `tests/test_simulation_layout_integrity.py` comprueban esas propiedades
 con una escena que incluye componentes conectados y sueltos.
 
+**Protección contra desplazamientos:** los símbolos no se pueden
+arrastrar con el ratón mientras la simulación está activa, aunque el
+motor esté pausado por avería; al pulsar **Detener** recuperan su
+movilidad original. Si una rutina interna modifica coordenadas durante
+la simulación, se recuperan las posiciones iniciales de componentes,
+anotaciones, extremos de cables y tamaño del plano. No se regeneran
+componentes ni se realizan conexiones automáticas. Los cambios de
+propiedades también permanecen bloqueados mientras exista una
+simulación activa o pausada.
+
+**Cables elásticos:** al mover individualmente un componente en modo
+edición, se examinan las coincidencias reales de sus terminales con
+los extremos de cables y estos últimos se desplazan con los bornes.
+No depende de un registro temporal antiguo, que podía quedarse vacío
+al cargar esquemas. Los circuitos previamente guardados con cables
+separados no se reconectan solos: el alumno debe completar las
+conexiones o corregirlas explícitamente.
+
 ## Diagnósticos implementados
 
 | Código | Nivel | Significado |
