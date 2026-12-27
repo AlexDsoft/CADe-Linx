@@ -1121,6 +1121,9 @@ class TimerContactTOF_NONC(ElectricalComponent):
 class ContactorCoil(ElectricalComponent):
     def __init__(self, label: str = "KM1"):
         super().__init__(label)
+        # Editable en propiedades; valor predeterminado conservado para
+        # los archivos .cade creados con versiones anteriores.
+        self.nominal_voltage = 230.0
         self.add_terminal("A1", 0, -30)
         self.add_terminal("A2", 0, 30)
 
