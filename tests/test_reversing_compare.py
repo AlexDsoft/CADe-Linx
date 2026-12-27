@@ -189,16 +189,29 @@ def test_ejemplo_cade_publicado_en_repositorio(app):
             / "examples" / "inversion_giro_kmf_kmr.cade")
     text_original = path.read_text(encoding="utf-8")
     data = json.loads(text_original)
-    assert len(data["components"]) == 16
-    assert len(data["wires"]) == 60
+    assert len(data["components"]) == 18
+    assert len(data["wires"]) == 64
     assert len(data["texts"]) == 2
 
     # Disposición docente obligatoria: fuerza izquierda, mando derecha.
-    force_types = {"PowerSupply3P", "Contactor3P", "ThermalRelay3P", "Motor3P"}
+    force_types = {
+        "PowerSupply3P", "Breaker3P", "Contactor3P",
+        "ThermalRelay3P", "Motor3P",
+    }
     left = [c["x"] for c in data["components"] if c["type"] in force_types]
     right = [c["x"] for c in data["components"] if c["type"] not in force_types]
     assert max(left) < min(right)
     assert data["metadata"]["system"] == "FUERZA IZQUIERDA / MANDO DERECHA"
+
+    # Protección en fuerza; en mando QF2 -> F1 95-96 -> S0 PARO.
+    parts = {(c["type"], c["label"]): c for c in data["components"]}
+    assert parts[("PowerSupply3P", "X3")]["y"] < parts[("Breaker3P", "QF1")]["y"]
+    assert parts[("Breaker3P", "QF1")]["y"] < parts[("Contactor3P", "KMF")]["y"]
+    assert parts[("PowerSupply1P", "X1")]["y"] < parts[("Breaker1P", "QF2")]["y"]
+    assert (parts[("Breaker1P", "QF2")]["y"]
+            < parts[("AuxThermalNC", "F1")]["y"]
+            < parts[("PushButtonNC", "S0")]["y"]
+            < parts[("PushButtonNO", "S1")]["y"])
 
     # No se admiten diagonales, trazos nulos ni conexiones redundantes.
     unique_edges = set()
@@ -211,14 +224,49 @@ def test_ejemplo_cade_publicado_en_repositorio(app):
         unique_edges.add(key)
 
     steps = compare_file(path, [
-        {}, {"S1": True}, {"S1": False},
+        {}, {"QF1": True, "QF2": True},
+        {"S1": True}, {"S1": False},
         {"S0": True}, {"S0": False},
         {"S2": True}, {"S2": False},
     ])
     assert all(not row.differences for row in steps), [
         (idx, row.differences) for idx, row in enumerate(steps)
     ]
-    assert steps[1].digital_directions == {"M1": "DIRECTA"}
-    assert steps[5].digital_directions == {"M1": "INVERSA"}
+    assert steps[0].digital_states["MOTOR:M1"] is False
+    assert steps[2].digital_directions == {"M1": "DIRECTA"}
+    assert steps[6].digital_directions == {"M1": "INVERSA"}
     assert not steps[-1].differences
     assert path.read_text(encoding="utf-8") == text_original
+
+
+def test_magnetotermicos_mando_y_fuerza_ambos_motores(app):
+    """QF2 corta el mando; QF1 corta la potencia, sin falsos arranques."""
+    path = (Path(__file__).resolve().parents[1]
+            / "examples" / "inversion_giro_kmf_kmr.cade")
+    # QF2 cerrado y QF1 abierto: bobina activada, pero sin tensión a M1.
+    sequence = [
+        {},
+        {"QF2": True},
+        {"S1": True},
+        {"QF1": True},
+        {"S1": False},
+        {"QF2": False},
+        {"QF2": True},
+        {"S2": True},
+        {"S2": False},
+        {"F1": True},
+        {"F1": False},
+    ]
+    results = compare_file(path, sequence)
+    assert all(not s.differences for s in results), [
+        (i, s.differences) for i, s in enumerate(results)
+    ]
+    assert results[2].digital_states["KMF"] is True
+    assert results[2].digital_states["MOTOR:M1"] is False
+    assert results[3].digital_states["MOTOR:M1"] is True
+    assert results[5].digital_states["KMF"] is False
+    assert results[5].digital_states["MOTOR:M1"] is False
+    assert results[6].digital_states["MOTOR:M1"] is False
+    assert results[7].digital_directions == {"M1": "INVERSA"}
+    assert results[9].digital_states["MOTOR:M1"] is False
+    assert results[10].digital_states["MOTOR:M1"] is False
