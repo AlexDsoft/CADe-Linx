@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
     QToolButton, QLabel, QCheckBox, QButtonGroup, QDialog, QTextBrowser,
     QSizePolicy, QLineEdit, QScrollArea, QFrame, QTabWidget, QTabBar, QComboBox,
     QMenuBar, QSplitter, QSpinBox, QDoubleSpinBox, QPlainTextEdit,
-    QInputDialog
+    QInputDialog, QListWidget, QListWidgetItem
 )
 
 from canvas.sheet import SchematicScene, SchematicView
@@ -37,6 +37,7 @@ from components.library import (
     PressureSwitch, Thermostat, LevelSwitch, _offer_label_sync
 )
 from engine.simulator import CircuitSimulator
+from engine.diagnostics import analyze_scene
 from engine.storage import save_schematic, load_schematic
 
 
@@ -90,6 +91,9 @@ class MainWindow(QMainWindow):
         self._icon_cache = {}
         self._updating_props = False
         self._updating_controls = False
+        self._diagnostics = ()
+        self._diagnostics_signature = None
+        self._simulation_fault_paused = False
 
         self.sim_timer = QTimer(self)
         self.sim_timer.setInterval(100)
@@ -1084,7 +1088,105 @@ class MainWindow(QMainWindow):
         self.splitter.setSizes([258, 980, 240])
 
         root_lay.addWidget(self.splitter, 1)
+        root_lay.addWidget(self._build_diagnostics_panel())
         self.setCentralWidget(root)
+
+    def _build_diagnostics_panel(self):
+        """Diagnóstico contextual en modo simulación, sin corregir al alumno."""
+        self.diagnostic_panel = QFrame()
+        self.diagnostic_panel.setObjectName("DiagnosticPanel")
+        self.diagnostic_panel.setStyleSheet(
+            "QFrame#DiagnosticPanel { background: #FFF7ED; "
+            "border-top: 1px solid #F59E0B; }"
+        )
+        self.diagnostic_panel.setMaximumHeight(155)
+        self.diagnostic_panel.setVisible(False)
+        layout = QVBoxLayout(self.diagnostic_panel)
+        layout.setContentsMargins(12, 4, 12, 7)
+        layout.setSpacing(3)
+
+        bar = QHBoxLayout()
+        self.lbl_diagnostics = QLabel("Diagnósticos de conexión")
+        self.lbl_diagnostics.setStyleSheet(
+            "font-size: 12px; font-weight: bold; color: #92400E;"
+        )
+        bar.addWidget(self.lbl_diagnostics)
+        bar.addStretch(1)
+        hint = QLabel("Selecciona un aviso para localizarlo en el esquema")
+        hint.setStyleSheet("color: #6B7280; font-size: 11px;")
+        bar.addWidget(hint)
+        close = QToolButton()
+        close.setText("✕")
+        close.setToolTip("Ocultar diagnósticos (se conservan hasta detener)")
+        close.clicked.connect(self.diagnostic_panel.hide)
+        bar.addWidget(close)
+        layout.addLayout(bar)
+
+        self.diagnostics_list = QListWidget()
+        self.diagnostics_list.setStyleSheet(
+            "QListWidget { background: #FFFBEB; color: #1F2937; "
+            "border: 1px solid #FDE68A; border-radius: 3px; "
+            "font-size: 12px; }"
+        )
+        self.diagnostics_list.setMaximumHeight(103)
+        self.diagnostics_list.currentRowChanged.connect(
+            self._select_diagnostic
+        )
+        layout.addWidget(self.diagnostics_list)
+        return self.diagnostic_panel
+
+    def _clear_diagnostic_highlights(self):
+        tab = self._active_sim_tab or self.current_tab()
+        if not tab:
+            return
+        for item in tab.scene.items():
+            if isinstance(item, (Wire, ElectricalComponent)):
+                if getattr(item, "diagnostic_level", None) is not None:
+                    item.diagnostic_level = None
+                    item.update()
+
+    def _select_diagnostic(self, index):
+        self._clear_diagnostic_highlights()
+        if index < 0 or index >= len(self._diagnostics):
+            return
+        issue = self._diagnostics[index]
+        level = issue.severity if issue.severity in ("error", "warning") else "warning"
+        for item in (*issue.wires, *issue.components):
+            if item.scene() is None:
+                continue
+            item.diagnostic_level = level
+            item.update()
+        if issue.point and self._active_sim_tab:
+            self._active_sim_tab.view.centerOn(QPointF(*issue.point))
+
+    def _render_diagnostics(self, diagnostics):
+        signature = tuple(
+            (d.code, d.severity, d.title, d.detail, d.point)
+            for d in diagnostics
+        )
+        if signature == self._diagnostics_signature:
+            return
+        self._diagnostics_signature = signature
+        self._diagnostics = tuple(diagnostics)
+        self._clear_diagnostic_highlights()
+        self.diagnostics_list.blockSignals(True)
+        self.diagnostics_list.clear()
+        for issue in diagnostics[:40]:
+            symbol = {
+                "error": "⛔", "warning": "⚠", "info": "ℹ",
+            }[issue.severity]
+            row = QListWidgetItem(f"{symbol} {issue.title} — {issue.detail}")
+            row.setToolTip(issue.detail)
+            self.diagnostics_list.addItem(row)
+        self.diagnostics_list.blockSignals(False)
+        count_error = sum(d.severity == "error" for d in diagnostics)
+        count_warn = sum(d.severity == "warning" for d in diagnostics)
+        self.lbl_diagnostics.setText(
+            f"Diagnósticos: {count_error} errores · {count_warn} avisos"
+        )
+        self.diagnostic_panel.setVisible(bool(diagnostics))
+        if diagnostics:
+            self.diagnostics_list.setCurrentRow(0)
 
     # ==========================================
     # PANEL LATERAL DE COMPONENTES (ACORDEÓN)
@@ -1711,6 +1813,16 @@ class MainWindow(QMainWindow):
         self.btn_zoom_pct.setText(f"{round(pct)} %")
 
     def update_status_message(self):
+        if self._simulation_fault_paused:
+            self.lbl_mode.setText("● Fallo eléctrico")
+            self.lbl_mode.setStyleSheet(
+                "color: #DC2626; font-weight: bold; padding-left: 8px;"
+            )
+            self.lbl_hint.setText(
+                "Simulación detenida por conexión peligrosa. "
+                "Consulta diagnósticos y pulsa Detener para corregir."
+            )
+            return
         if self.sim_timer.isActive():
             self.lbl_mode.setText("● Simulación")
             self.lbl_mode.setStyleSheet("color: #15803D; font-weight: bold; padding-left: 8px; padding-right: 6px;")
@@ -2069,6 +2181,8 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
+        self._simulation_fault_paused = False
+        self._render_diagnostics(())
         self.reset_tool_selection()
         tab.scene.clearSelection()
         tab.view.is_simulating = True
@@ -2082,6 +2196,10 @@ class MainWindow(QMainWindow):
 
     def stop_simulation(self):
         self.sim_timer.stop()
+        self._clear_diagnostic_highlights()
+        self._simulation_fault_paused = False
+        self._diagnostics_signature = None
+        self._render_diagnostics(())
         sim_tab = self._active_sim_tab
         self._active_sim_tab = None
         if sim_tab is not None:
@@ -2099,6 +2217,14 @@ class MainWindow(QMainWindow):
             return
         try:
             tab.simulator.step(0.1)
+            diagnostics = analyze_scene(tab.scene)
+            self._render_diagnostics(diagnostics)
+            if any(issue.severity == "error" for issue in diagnostics):
+                # No inventamos el disparo físico de un magnetotérmico.
+                # Congelamos la visualización hasta que se edite el circuito.
+                self.sim_timer.stop()
+                self._simulation_fault_paused = True
+                self.update_status_message()
         except Exception as exc:
             self.stop_simulation()
             traceback.print_exc()
