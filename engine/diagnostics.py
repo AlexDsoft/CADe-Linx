@@ -37,7 +37,7 @@ def _on_segment(p, a, b):
     bx, by = b
     return ((px - ax) * (by - ay) == (py - ay) * (bx - ax)
             and min(ax, bx) <= px <= max(ax, bx)
-            and min(ay, by) <= py <= max(ay))
+            and min(ay, by) <= py <= max(ay, by))
 
 
 def _short_code(pots):
