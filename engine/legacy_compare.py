@@ -18,8 +18,9 @@ from PyQt6.QtWidgets import QApplication
 from canvas.sheet import SchematicScene
 from components.base import ElectricalComponent
 from components.library import (
-    Breaker1P, Breaker3P, ContactorCoil, Motor3P, PilotLamp,
-    PushButtonNO, PushButtonNC, SwitchNO, SwitchNC, ThermalRelay3P,
+    Breaker1P, Breaker3P, ContactorCoil, Motor3P, Motor3P_YD,
+    PilotLamp, PushButtonNO, PushButtonNC, SwitchNO, SwitchNC,
+    ThermalRelay3P, TimerCoilTON,
 )
 from engine.cade_adapter import CadeAdapterError, adapt_cade
 from engine.digital_core import DigitalSimulator
@@ -41,6 +42,8 @@ class ComparisonStep:
     differences: tuple[str, ...]
     diagnostics: tuple[str, ...]
     digital_directions: Mapping[str, str]
+    legacy_modes: Mapping[str, str] | None = None
+    digital_modes: Mapping[str, str] | None = None
 
 
 def compare_cade(
@@ -66,18 +69,23 @@ def compare_cade(
     coils = {}
     lamps = {}
     motors = {}
+    yd_motors = {}
     for item in scene.items():
         if isinstance(item, _INPUT_TYPES):
             label = item.label.strip().upper()
             if label in controls:
                 raise CadeAdapterError(f"Entrada duplicada al restaurar: {label}")
             controls[label] = item
+        elif isinstance(item, TimerCoilTON):
+            pass  # El TON se compara mediante la secuencia, no como una bobina KM.
         elif isinstance(item, ContactorCoil):
             coils[item.label.strip().upper()] = item
         elif isinstance(item, PilotLamp):
             lamps[item.label.strip().upper()] = item
         elif isinstance(item, Motor3P):
             motors[item.label.strip().upper()] = item
+        elif isinstance(item, Motor3P_YD):
+            yd_motors[item.label.strip().upper()] = item
 
     values = {label: False for label in adapted.input_ids}
     out = []
@@ -92,10 +100,10 @@ def compare_cade(
 
         for _ in range(legacy_cycles):
             legacy.step(0.1)
-        snap = digital.step({
-            adapted.input_ids[label]: pressed
-            for label, pressed in values.items()
-        })
+            snap = digital.step({
+                adapted.input_ids[label]: pressed
+                for label, pressed in values.items()
+            }, dt_sec=0.1)
         old = {name: bool(comp.energized) for name, comp in coils.items()}
         old.update({
             f"LAMP:{name}": bool(lamp.energized)
@@ -108,6 +116,10 @@ def compare_cade(
             }) == 3
             for name, motor in motors.items()
         })
+        old.update({
+            f"MOTOR:{name}": motor.connection_mode() != "PARADO"
+            for name, motor in yd_motors.items()
+        })
         new = {name: name in snap.energized_coils for name in coils}
         new.update({
             f"LAMP:{name}": load_id in snap.energized_coils
@@ -115,7 +127,7 @@ def compare_cade(
         })
         new.update({
             f"MOTOR:{name}": name in snap.running_motors
-            for name in motors
+            for name in list(motors) + list(yd_motors)
         })
         diffs = tuple(
             f"{name}: heredado={old.get(name)} nuevo={new.get(name)}"
@@ -129,6 +141,10 @@ def compare_cade(
             differences=diffs,
             diagnostics=tuple(d.code for d in snap.diagnostics),
             digital_directions=dict(snap.motor_directions),
+            legacy_modes={
+                name: motor.connection_mode() for name, motor in yd_motors.items()
+            },
+            digital_modes=dict(snap.motor_modes),
         ))
     return tuple(out)
 
@@ -182,6 +198,8 @@ def main() -> int:
               f"| heredado={dict(step.legacy_states)} "
               f"| digital={dict(step.digital_states)} "
               f"| sentido_nuevo={dict(step.digital_directions)}"
+              f"| modo_YD_antiguo={dict(step.legacy_modes or {})}"
+              f"| modo_YD_nuevo={dict(step.digital_modes or {})}"
               f"| diagnósticos={step.diagnostics}")
         for diff in step.differences:
             print("  Diferencia: " + diff)
