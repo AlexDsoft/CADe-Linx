@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QApplication
 from canvas.sheet import SchematicScene
 from components.base import Wire
 from components.library import (
-    Breaker3P, Motor3P, PowerSupply1P, PowerSupply3P,
+    Breaker3P, Motor3P, PowerSupply1P, PowerSupply3P, PowerSupply3PN,
 )
 from engine.diagnostics import analyze_scene
 from engine.simulator import CircuitSimulator
@@ -147,3 +147,17 @@ def test_ejemplos_correctos_no_dan_falsos_cortocircuitos(app, filename):
     sim = CircuitSimulator(scene)
     sim.step()
     assert not any(d.severity == "error" for d in analyze_scene(scene))
+
+
+def test_union_neutro_tierra_solo_avisa_y_no_simula_disparo(app):
+    scene = SchematicScene()
+    source = PowerSupply3PN("X3")
+    source.setPos(QPointF(300, 100))
+    scene.addItem(source)
+    draw(scene, source.t_n.scene_pos(), source.t_pe.scene_pos())
+    CircuitSimulator(scene).step()
+    issues = analyze_scene(scene)
+    neutral_earth = next(d for d in issues if d.code == "UNION_NEUTRO_TIERRA")
+    assert neutral_earth.severity == "warning"
+    assert "puesta a tierra" in neutral_earth.detail
+    assert not any(d.severity == "error" for d in issues)
