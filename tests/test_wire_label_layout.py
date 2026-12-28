@@ -60,12 +60,41 @@ def test_cambia_lado_cuando_un_texto_tapa_el_centro_vertical(app):
 def test_horizontal_pasa_de_encima_a_debajo_si_hay_obstaculo(app):
     scene = SchematicScene()
     conductor = wire(scene, (100, 300), (400, 300), "7")
+    # Calcular la posición del obstáculo usando las medidas de Qt en
+    # ESTE equipo. Una coordenada fija (245, 276) puede ocupar también
+    # el espacio bajo el cable si cambia la fuente o su métrica.
+    above = wire_label_layout(scene)[conductor]
+    assert above.bottom() < 300
     blocking = FreeTextItem("A")
-    blocking.setPos(QPointF(245, 276))
+    obstacle_bounds = blocking.boundingRect()
+    blocking.setPos(QPointF(
+        above.center().x() - obstacle_bounds.center().x(),
+        above.bottom() - obstacle_bounds.bottom(),
+    ))
     scene.addItem(blocking)
     rect = wire_label_layout(scene)[conductor]
     assert abs(rect.center().x() - 250) < 1
     assert rect.top() > 300
+    assert not rect.adjusted(-2, -2, 2, 2).intersects(
+        blocking.sceneBoundingRect()
+    )
+
+
+def test_horizontal_se_desplaza_si_ambos_lados_estan_ocupados(app):
+    scene = SchematicScene()
+    conductor = wire(scene, (100, 300), (400, 300), "7")
+    # Reproduce el montaje que falló en Linux Mint: la anotación puede
+    # ocupar simultáneamente ambas caras del punto medio.
+    blocking = FreeTextItem("A")
+    blocking.setPos(QPointF(245, 276))
+    scene.addItem(blocking)
+    rect = wire_label_layout(scene)[conductor]
+    # No importa si la métrica permite cambiar de lado o exige
+    # desplazar el número: lo relevante es evitar la superposición.
+    assert not rect.adjusted(-2, -2, 2, 2).intersects(
+        blocking.sceneBoundingRect()
+    )
+    assert conductor.label == "7"
 
 
 def test_si_ambos_lados_estan_ocupados_se_desplaza_del_centro(app):
