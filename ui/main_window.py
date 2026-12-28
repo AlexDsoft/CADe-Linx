@@ -37,7 +37,7 @@ from components.library import (
     PressureSwitch, Thermostat, LevelSwitch, _offer_label_sync
 )
 from engine.simulator import CircuitSimulator
-from engine.diagnostics import analyze_scene
+from engine.diagnostics import analyze_scene, SHORT_CIRCUIT_CODES
 from engine.storage import save_schematic, load_schematic
 
 
@@ -1040,9 +1040,9 @@ class MainWindow(QMainWindow):
 
         a_lay.addStretch(1)
 
-        self.btn_diagnostics = QPushButton("⚠ Diagnósticos")
+        self.btn_diagnostics = QPushButton("⛔ Cortocircuitos")
         self.btn_diagnostics.setToolTip(
-            "Mostrar u ocultar los avisos eléctricos del circuito"
+            "Mostrar u ocultar avisos de cortocircuito"
         )
         self.btn_diagnostics.setVisible(False)
         self.btn_diagnostics.clicked.connect(
@@ -1111,7 +1111,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
 
     def _build_diagnostics_panel(self):
-        """Diagnóstico contextual en modo simulación, sin corregir al alumno."""
+        """Avisos exclusivos de cortocircuito, sin evaluar el trabajo del alumno."""
         self.diagnostic_panel = QFrame()
         self.diagnostic_panel.setObjectName("DiagnosticPanel")
         self.diagnostic_panel.setStyleSheet(
@@ -1125,18 +1125,18 @@ class MainWindow(QMainWindow):
         layout.setSpacing(3)
 
         bar = QHBoxLayout()
-        self.lbl_diagnostics = QLabel("Diagnósticos de conexión")
+        self.lbl_diagnostics = QLabel("Cortocircuitos detectados")
         self.lbl_diagnostics.setStyleSheet(
             "font-size: 12px; font-weight: bold; color: #92400E;"
         )
         bar.addWidget(self.lbl_diagnostics)
         bar.addStretch(1)
-        hint = QLabel("Selecciona un aviso para localizarlo en el esquema")
+        hint = QLabel("Pulsa un cortocircuito para localizarlo")
         hint.setStyleSheet("color: #6B7280; font-size: 11px;")
         bar.addWidget(hint)
         close = QToolButton()
         close.setText("✕")
-        close.setToolTip("Ocultar diagnósticos (se conservan hasta detener)")
+        close.setToolTip("Ocultar cortocircuitos (se conservan hasta detener)")
         close.clicked.connect(self.diagnostic_panel.hide)
         bar.addWidget(close)
         layout.addLayout(bar)
@@ -1210,15 +1210,13 @@ class MainWindow(QMainWindow):
             row.setToolTip(issue.detail)
             self.diagnostics_list.addItem(row)
         self.diagnostics_list.blockSignals(False)
-        count_error = sum(d.severity == "error" for d in diagnostics)
-        count_warn = sum(d.severity == "warning" for d in diagnostics)
         self.lbl_diagnostics.setText(
-            f"Diagnósticos: {count_error} errores · {count_warn} avisos"
+            f"Cortocircuitos detectados: {len(diagnostics)}"
         )
         self.diagnostic_panel.setVisible(bool(diagnostics))
         self.btn_diagnostics.setVisible(bool(diagnostics))
         self.btn_diagnostics.setText(
-            f"⚠ Diagnósticos ({len(diagnostics)})"
+            f"⛔ Cortocircuitos ({len(diagnostics)})"
         )
         if diagnostics:
             self.diagnostics_list.setCurrentRow(0)
@@ -1870,13 +1868,13 @@ class MainWindow(QMainWindow):
 
     def update_status_message(self):
         if self._simulation_fault_paused:
-            self.lbl_mode.setText("● Fallo eléctrico")
+            self.lbl_mode.setText("● Cortocircuito")
             self.lbl_mode.setStyleSheet(
                 "color: #DC2626; font-weight: bold; padding-left: 8px;"
             )
             self.lbl_hint.setText(
-                "Simulación detenida por conexión peligrosa. "
-                "Consulta diagnósticos y pulsa Detener para corregir."
+                "Simulación pausada por cortocircuito. "
+                "Pulsa Detener para volver a editar."
             )
             return
         if self.sim_timer.isActive():
@@ -2377,9 +2375,13 @@ class MainWindow(QMainWindow):
             return
         try:
             tab.simulator.step(0.1)
-            diagnostics = analyze_scene(tab.scene)
+            # Contrato visible: únicamente se muestran cortocircuitos.
+            diagnostics = tuple(
+                issue for issue in analyze_scene(tab.scene)
+                if issue.code in SHORT_CIRCUIT_CODES
+            )
             self._render_diagnostics(diagnostics)
-            if any(issue.severity == "error" for issue in diagnostics):
+            if diagnostics:
                 # No inventamos el disparo físico de un magnetotérmico.
                 # Congelamos la visualización hasta que se edite el circuito.
                 self.sim_timer.stop()
