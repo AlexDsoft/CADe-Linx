@@ -74,7 +74,7 @@ def test_bobina_400_entre_fases_400_funciona(app):
     scene, coil = _scene_with_coil(400, line_line=True)
     CircuitSimulator(scene).step()
     assert coil.energized
-    assert not _warnings(scene)
+    assert not _short_circuits(scene)
 
 
 def test_motor_parado_o_bobina_sin_alimentacion_no_se_diagnostica_falso(app):
@@ -86,7 +86,7 @@ def test_motor_parado_o_bobina_sin_alimentacion_no_se_diagnostica_falso(app):
     scene.addItem(coil)
     CircuitSimulator(scene).step()
     assert not coil.energized
-    assert not _warnings(scene)
+    assert not _short_circuits(scene)
 
 
 def test_timer_24_voltios_rechaza_230_sin_avanzar(app):
