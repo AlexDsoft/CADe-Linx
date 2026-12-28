@@ -116,7 +116,9 @@ def test_representacion_no_modifica_archivo_ni_interfiere_con_seleccion(app):
     before = serialize_scene_to_dict(scene)
     assert conductor.shape().contains(QPointF(250, 300))
     assert not conductor.shape().contains(QPointF(250, 240))
-    assert wire_label_layout(scene)[conductor] is not None
+    rect = wire_label_layout(scene)[conductor]
+    assert rect is not None
+    assert conductor.shape().contains(rect.center())  # Clic sobre el número
 
     # Asegurarse de que la pintura real no produce errores ni mutaciones.
     output = QImage(640, 480, QImage.Format.Format_ARGB32_Premultiplied)
