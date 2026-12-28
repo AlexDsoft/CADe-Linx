@@ -1,11 +1,11 @@
-"""Diagnósticos de conexión sobre la escena que dibuja el alumno.
+"""Detección exclusiva de cortocircuitos en el esquema del alumno.
 
-No compara con plantillas resueltas: inspecciona el grafo conductor
-real del proyecto en el estado actual de sus contactos.
-
-Alcance: cortocircuitos entre potenciales de fuente, pérdida/duplicación
-de fase en motor, y extremos de cable libres. No calcula intensidades ni
-supone que una bobina desenergizada sea una avería.
+No diagnostica fallos de maniobra, pérdida de fase, bobinas, extremos
+libres, ni propone correcciones. El circuito se simula tal como está.
+El análisis identifica únicamente la continuidad directa entre dos
+potenciales de alimentación incompatibles a través de cables y
+contactos actualmente cerrados. No calcula intensidades ni dispara
+físicamente ninguna protección.
 """
 from __future__ import annotations
 
@@ -14,17 +14,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from components.base import ElectricalComponent, Wire
-from components.library import (
-    ContactorCoil, Motor3P, Motor3P_YD,
-    PowerSupply1P, PowerSupply3P, PowerSupply3PN,
-)
-from engine.simulator import pt_key, control_voltage
+from components.library import PowerSupply1P, PowerSupply3P, PowerSupply3PN
+from engine.simulator import pt_key
 
 
 @dataclass(frozen=True)
 class ConnectionDiagnostic:
     code: str
-    severity: str  # "error", "warning", "info"
+    severity: str
     title: str
     detail: str
     components: tuple[Any, ...] = ()
@@ -32,272 +29,141 @@ class ConnectionDiagnostic:
     point: tuple[int, int] | None = None
 
 
-def _on_segment(p, a, b):
-    px, py = p
-    ax, ay = a
-    bx, by = b
-    return ((px - ax) * (by - ay) == (py - ay) * (bx - ax)
-            and min(ax, bx) <= px <= max(ax, bx)
-            and min(ay, by) <= py <= max(ay, by))
+def _short_pair(sources):
+    """Seleccionar un par incompatible; nunca clasificar N-PE como corto."""
+    by_potential = defaultdict(list)
+    for position, potential, component in sources:
+        by_potential[potential].append((position, potential, component))
 
-
-def _short_code(pots):
-    phases = set(pots) & {"L1", "L2", "L3"}
-    if len(phases) > 1:
-        return "CORTOCIRCUITO_ENTRE_FASES", "Cortocircuito entre fases"
-    if phases and "N" in pots:
-        return "CORTOCIRCUITO_FASE_NEUTRO", "Cortocircuito entre fase y neutro"
-    if phases and "PE" in pots:
-        return "CONTACTO_FASE_TIERRA", "Fase conectada directamente a PE"
-    if "N" in pots and "PE" in pots:
-        return "UNION_NEUTRO_TIERRA", "Revisar unión entre N y PE"
-    return "POTENCIALES_INCOMPATIBLES", "Potenciales incompatibles"
+    phases = [p for p in ("L1", "L2", "L3") if p in by_potential]
+    if len(phases) >= 2:
+        return (
+            "CORTOCIRCUITO_ENTRE_FASES",
+            "Cortocircuito entre fases",
+            by_potential[phases[0]][0], by_potential[phases[1]][0],
+        )
+    if phases and "N" in by_potential:
+        return (
+            "CORTOCIRCUITO_FASE_NEUTRO",
+            "Cortocircuito entre fase y neutro",
+            by_potential[phases[0]][0], by_potential["N"][0],
+        )
+    if phases and "PE" in by_potential:
+        return (
+            "CONTACTO_FASE_TIERRA",
+            "Cortocircuito fase-tierra (PE)",
+            by_potential[phases[0]][0], by_potential["PE"][0],
+        )
+    return None
 
 
 def analyze_scene(scene) -> tuple[ConnectionDiagnostic, ...]:
-    """Analiza conectividad y fallos observables de cualquier esquema del editor.
+    """Devolver SOLO cortocircuitos; () si no existe ninguno.
 
-    La detección de cortocircuitos usa los cierres de contacto existentes.
-    Los cruces interiores de cables NO son uniones eléctricas. El punto
-    terminal de una derivación se considera unión si el otro cable fue
-    dividido en ese lugar, como hace la herramienta de cableado.
+    El grafo incluye conexiones internas de contactos cerrados, pero
+    no confunde cruces de cables sin nodo con uniones. Un contacto
+    abierto impide la propagación entre sus terminales.
     """
-    comps = [
+    components = [
         item for item in scene.items()
         if isinstance(item, ElectricalComponent)
         and not getattr(item, "_is_ghost", False)
         and not getattr(item, "_is_thumbnail", False)
     ]
     wires = [item for item in scene.items() if isinstance(item, Wire)]
-    adj = defaultdict(list)
-    terminal_pts = set()
+    adjacency = defaultdict(list)
     source_nodes = defaultdict(list)
-    # Nodo -> (potencial, fuente) solo cuando ambas informaciones
-    # son inequívocas. Nunca se deducen voltajes entre fuentes distintas.
-    powered_nodes = {}
-    for comp in comps:
-        for terminal in comp.terminals:
-            terminal_pts.add(pt_key(terminal.scene_pos()))
-        for a, b in comp.internal_connections():
-            x, y = pt_key(a.scene_pos()), pt_key(b.scene_pos())
-            adj[x].append((y, comp))
-            adj[y].append((x, comp))
-        source_terminals = ()
-        if isinstance(comp, PowerSupply1P):
-            source_terminals = ((comp.t_l, "L1"), (comp.t_n, "N"))
-        elif isinstance(comp, PowerSupply3PN):
-            source_terminals = (
-                (comp.t_l1, "L1"), (comp.t_l2, "L2"),
-                (comp.t_l3, "L3"), (comp.t_n, "N"), (comp.t_pe, "PE"),
-            )
-        elif isinstance(comp, PowerSupply3P):
-            source_terminals = (
-                (comp.t_l1, "L1"), (comp.t_l2, "L2"), (comp.t_l3, "L3"),
-            )
-        for terminal, potential in source_terminals:
-            source_nodes[pt_key(terminal.scene_pos())].append((potential, comp))
 
-    wire_endpoints = defaultdict(list)
+    for component in components:
+        for terminal_a, terminal_b in component.internal_connections():
+            a = pt_key(terminal_a.scene_pos())
+            b = pt_key(terminal_b.scene_pos())
+            adjacency[a].append((b, component))
+            adjacency[b].append((a, component))
+
+        if isinstance(component, PowerSupply1P):
+            source_terminals = ((component.t_l, "L1"), (component.t_n, "N"))
+        elif isinstance(component, PowerSupply3PN):
+            source_terminals = (
+                (component.t_l1, "L1"), (component.t_l2, "L2"),
+                (component.t_l3, "L3"), (component.t_n, "N"),
+                (component.t_pe, "PE"),
+            )
+        elif isinstance(component, PowerSupply3P):
+            source_terminals = (
+                (component.t_l1, "L1"), (component.t_l2, "L2"),
+                (component.t_l3, "L3"),
+            )
+        else:
+            source_terminals = ()
+
+        for terminal, potential in source_terminals:
+            source_nodes[pt_key(terminal.scene_pos())].append(
+                (potential, component)
+            )
+
     for wire in wires:
         a, b = pt_key(wire.p1), pt_key(wire.p2)
-        adj[a].append((b, wire))
-        adj[b].append((a, wire))
-        wire_endpoints[a].append(wire)
-        wire_endpoints[b].append(wire)
+        adjacency[a].append((b, wire))
+        adjacency[b].append((a, wire))
 
     diagnostics = []
     visited = set()
-    nodes = set(adj) | set(source_nodes)
-    for initial in nodes:
-        if initial in visited:
+
+    for start in set(adjacency) | set(source_nodes):
+        if start in visited:
             continue
-        queue = deque([initial])
-        visited.add(initial)
-        net_nodes = []
+        queue = deque([start])
+        visited.add(start)
         sources = []
         while queue:
             node = queue.popleft()
-            net_nodes.append(node)
-            for potential, comp in source_nodes.get(node, ()):
-                sources.append((node, potential, comp))
-            for neighbor, _item in adj[node]:
+            for potential, component in source_nodes.get(node, ()):
+                sources.append((node, potential, component))
+            for neighbor, _item in adjacency[node]:
                 if neighbor not in visited:
                     visited.add(neighbor)
                     queue.append(neighbor)
 
-        pots = {pot for _, pot, _ in sources}
-        unique_tags = {(id(comp), pot) for _node, pot, comp in sources}
-        if len(unique_tags) == 1:
-            _node, pot, source_comp = sources[0]
-            for node in net_nodes:
-                powered_nodes[node] = (pot, source_comp)
-        if len(pots) <= 1:
-            continue
-        code, title = _short_code(pots)
-        first = sources[0]
-        other = next(
-            ((p, pot, comp) for p, pot, comp in sources if pot != first[1]),
-            None,
-        )
-        if other is None:
+        conflict = _short_pair(sources)
+        if conflict is None:
             continue
 
-        # Ruta más corta entre ambos potenciales incompatibles. Es una
-        # localización orientativa, no un cálculo de corriente de falta.
-        start, goal = first[0], other[0]
-        paths = {start: ()}
-        pending = deque([start])
-        while pending and goal not in paths:
+        code, title, first, second = conflict
+        origin, goal = first[0], second[0]
+        route = {origin: ()}
+        pending = deque([origin])
+        while pending and goal not in route:
             node = pending.popleft()
-            for neighbor, item in adj[node]:
-                if neighbor not in paths:
-                    paths[neighbor] = paths[node] + (item,)
+            for neighbor, item in adjacency[node]:
+                if neighbor not in route:
+                    route[neighbor] = route[node] + (item,)
                     pending.append(neighbor)
-        route = paths.get(goal, ())
-        issue_wires = tuple(dict.fromkeys(
-            it for it in route if isinstance(it, Wire)
+
+        path_items = route.get(goal, ())
+        highlighted_wires = tuple(dict.fromkeys(
+            item for item in path_items if isinstance(item, Wire)
         ))
-        issue_comps = tuple(dict.fromkeys(
-            [first[2], other[2]]
-            + [it for it in route if isinstance(it, ElectricalComponent)]
+        highlighted_components = tuple(dict.fromkeys(
+            [first[2], second[2]]
+            + [item for item in path_items if isinstance(item, ElectricalComponent)]
         ))
-        is_neutral_earth = code == "UNION_NEUTRO_TIERRA"
-        detail = (
-            "La unión directa entre N y PE debe revisarse según el "
-            "esquema de puesta a tierra y el lugar de conexión. "
-            "No necesariamente representa un cortocircuito."
-            if is_neutral_earth else
-            f"Un mismo conductor une los potenciales "
-            f"{', '.join(sorted(pots))}. Comprueba los cables y "
-            "contactos resaltados. No se calcula la corriente de fallo "
-            "ni se presupone el disparo de una protección."
-        )
         diagnostics.append(ConnectionDiagnostic(
             code=code,
-            severity="warning" if is_neutral_earth else "error",
-            title=title, detail=detail,
-            components=issue_comps, wires=issue_wires,
-            point=start,
+            severity="error",
+            title=title,
+            detail=(
+                f"Un conductor une directamente los potenciales "
+                f"{first[1]} y {second[1]}. "
+                "Se pausa la simulación y se señala el recorrido detectado. "
+                "No se calculan corrientes de defecto ni se simula el "
+                "disparo automático de una protección."
+            ),
+            components=highlighted_components,
+            wires=highlighted_wires,
+            point=origin,
         ))
 
-    has_short = any(d.severity == "error" for d in diagnostics)
-    if not has_short:
-        # Revisar tensión nominal SOLO si ambos bornes reciben una
-        # alimentación identificable de la misma fuente. Una bobina
-        # apagada porque el contacto está abierto NO es una avería.
-        for comp in comps:
-            if not isinstance(comp, ContactorCoil):
-                continue
-            terminal_a, terminal_b = comp.terminals[:2]
-            potential_a = powered_nodes.get(pt_key(terminal_a.scene_pos()))
-            potential_b = powered_nodes.get(pt_key(terminal_b.scene_pos()))
-            if (
-                potential_a is None
-                or potential_b is None
-                or potential_a[1] is not potential_b[1]
-            ):
-                continue
-            actual = control_voltage(potential_a[0], potential_b[0])
-            nominal = float(getattr(comp, "nominal_voltage", 230.0))
-            if actual is None or nominal <= 0:
-                continue
-            if abs(actual - nominal) > nominal * 0.1:
-                diagnostics.append(ConnectionDiagnostic(
-                    code="TENSION_INCORRECTA_BOBINA",
-                    severity="warning",
-                    title=f"{comp.label}: tensión de bobina incorrecta",
-                    detail=(
-                        f"{comp.label} está configurada para {nominal:g} V y "
-                        f"recibe {actual:g} V entre A1 y A2. En este modelo "
-                        "no se energiza. Verifica la alimentación y la "
-                        "tensión nominal del componente; no se simulan "
-                        "daños, calentamiento ni vibraciones."
-                    ),
-                    components=(comp,),
-                    point=pt_key(terminal_a.scene_pos()),
-                ))
-
-        for comp in comps:
-            if not isinstance(comp, (Motor3P, Motor3P_YD)):
-                continue
-            terminals = comp.terminals[:3]
-            phases = [t.potential for t in terminals]
-            present = [v for v in phases if v in ("L1", "L2", "L3")]
-            if not present:
-                continue  # Motor apagado: no es un error.
-            if len(present) < 3:
-                missing = [
-                    t.name for t, v in zip(terminals, phases)
-                    if v not in ("L1", "L2", "L3")
-                ]
-                diagnostics.append(ConnectionDiagnostic(
-                    code="PERDIDA_FASE", severity="warning",
-                    title=f"{comp.label}: falta una fase",
-                    detail=(
-                        f"El motor recibe tensión en {len(present)} de 3 bornes. "
-                        f"Sin fase en {', '.join(missing)}. Revisa las "
-                        "conexiones y los contactos de potencia; "
-                        "no se estima el daño térmico."
-                    ),
-                    components=(comp,),
-                    point=pt_key(terminals[0].scene_pos()),
-                ))
-            elif len(set(present)) < 3:
-                diagnostics.append(ConnectionDiagnostic(
-                    code="FASES_REPETIDAS", severity="warning",
-                    title=f"{comp.label}: fases repetidas",
-                    detail=(
-                        "U1, V1 y W1 no reciben tres fases distintas. "
-                        "Comprueba el cableado de potencia."
-                    ),
-                    components=(comp,),
-                    point=pt_key(terminals[0].scene_pos()),
-                ))
-
-    # Avisar de extremos de cable libres sin exigir que el circuito
-    # esté completo: no todos los bornes de un componente deben cablearse.
-    reported = set()
-    for wire in wires:
-        for pt in (pt_key(wire.p1), pt_key(wire.p2)):
-            if pt in terminal_pts or len(wire_endpoints[pt]) != 1:
-                continue
-            # Si el extremo cae en el interior de otro segmento, la
-            # unión debe hacerse con la herramienta de derivación.
-            mid_wire = next(
-                (candidate for candidate in wires if candidate is not wire
-                 and _on_segment(
-                     pt, pt_key(candidate.p1), pt_key(candidate.p2)
-                 )
-                 and pt not in (pt_key(candidate.p1), pt_key(candidate.p2))),
-                None,
-            )
-            if mid_wire is not None:
-                code = "DERIVACION_SIN_NODO"
-                title = "Derivación sin punto de unión"
-                detail = (
-                    f"Un cable termina en ({pt[0]}, {pt[1]}) sobre "
-                    "otro segmento no dividido. Confirma la unión "
-                    "eléctrica con la herramienta de cableado."
-                )
-                involved = (wire, mid_wire)
-                severity = "warning"
-            else:
-                code = "EXTREMO_LIBRE"
-                title = "Extremo de cable sin conectar"
-                detail = (
-                    f"El cable termina en ({pt[0]}, {pt[1]}) sin otro cable "
-                    "ni borne. Puede ser un trabajo sin terminar."
-                )
-                involved = (wire,)
-                severity = "info"
-            key = (code, pt)
-            if key in reported:
-                continue
-            reported.add(key)
-            diagnostics.append(ConnectionDiagnostic(
-                code=code, severity=severity, title=title, detail=detail,
-                wires=involved, point=pt,
-            ))
-
-    order = {"error": 0, "warning": 1, "info": 2}
-    return tuple(sorted(diagnostics, key=lambda d: (order[d.severity], d.code, d.point or (0, 0))))
+    return tuple(sorted(
+        diagnostics, key=lambda issue: (issue.code, issue.point or (0, 0))
+    ))
