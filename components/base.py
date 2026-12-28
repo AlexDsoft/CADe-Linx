@@ -3,7 +3,11 @@ from PyQt6.QtWidgets import (
     QStyle, QInputDialog
 )
 from PyQt6.QtCore import Qt, QRectF, QPointF
-from PyQt6.QtGui import QPen, QColor, QBrush, QPainter, QFont
+from PyQt6.QtGui import (
+    QPen, QColor, QBrush, QPainter, QFont, QFontMetricsF,
+    QPainterPath, QPainterPathStroker,
+)
+import math
 
 
 def _px_font(pt: int, bold: bool = False) -> QFont:
@@ -47,9 +51,21 @@ class Wire(QGraphicsItem):
         self.setZValue(1)
 
     def boundingRect(self) -> QRectF:
+        # Margen suficiente para los números situados a ambos lados.
+        # La selección sigue el trazo real en shape(), no este rectángulo.
         x1, y1 = min(self.p1.x(), self.p2.x()), min(self.p1.y(), self.p2.y())
         x2, y2 = max(self.p1.x(), self.p2.x()), max(self.p1.y(), self.p2.y())
-        return QRectF(x1 - 24, y1 - 24, (x2 - x1) + 80, (y2 - y1) + 48)
+        return QRectF(x1 - 125, y1 - 65, (x2 - x1) + 250, (y2 - y1) + 130)
+
+    def shape(self) -> QPainterPath:
+        # Un boundingRect amplio no debe dificultar la selección de
+        # otros conductores y componentes próximos.
+        path = QPainterPath()
+        path.moveTo(self.p1)
+        path.lineTo(self.p2)
+        stroke = QPainterPathStroker()
+        stroke.setWidth(9.0)
+        return stroke.createStroke(path)
 
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -82,18 +98,182 @@ class Wire(QGraphicsItem):
 
         lbl = getattr(self, "label", "").strip()
         if lbl:
-            mid_x = (self.p1.x() + self.p2.x()) / 2.0
-            mid_y = (self.p1.y() + self.p2.y()) / 2.0
-            is_vertical = abs(self.p2.y() - self.p1.y()) >= abs(self.p2.x() - self.p1.x())
-            if is_vertical:
-                tx = max(self.p1.x(), self.p2.x()) + 8.0
-                ty = mid_y + 4.0
+            # La distribución se calcula para todas las etiquetas de la
+            # escena conjuntamente, evitando superposiciones entre ellas.
+            rectangles = wire_label_layout(self.scene())
+            rect = rectangles.get(self)
+            if rect is not None:
+                font = _px_font(8, True)
+                painter.setFont(font)
+                painter.setPen(QPen(QColor("#111111"), 1.2))
+                ascent = QFontMetricsF(font).ascent()
+                painter.drawText(QPointF(rect.left(), rect.top() + ascent), lbl)
+
+
+
+
+def _label_line_intersects_rect(a: QPointF, b: QPointF, rect: QRectF) -> bool:
+    """Intersección exacta segmento-rectángulo, sin interpretar nudos."""
+    x0, y0 = a.x(), a.y()
+    dx, dy = b.x() - x0, b.y() - y0
+    low, high = 0.0, 1.0
+    for slope, distance in (
+        (-dx, x0 - rect.left()),
+        (dx, rect.right() - x0),
+        (-dy, y0 - rect.top()),
+        (dy, rect.bottom() - y0),
+    ):
+        if abs(slope) < 1e-10:
+            if distance < 0:
+                return False
+            continue
+        quotient = distance / slope
+        if slope < 0:
+            low = max(low, quotient)
+        else:
+            high = min(high, quotient)
+        if low > high:
+            return False
+    return True
+
+
+def _wire_label_signature(items) -> tuple:
+    """Invalidación al mover cables, símbolos, anotaciones o etiquetas."""
+    signature = []
+    for item in items:
+        if isinstance(item, Wire):
+            signature.append((
+                "W", id(item),
+                item.p1.x(), item.p1.y(), item.p2.x(), item.p2.y(),
+                getattr(item, "label", ""),
+            ))
+        elif isinstance(item, ElectricalComponent) and not getattr(item, "_is_ghost", False):
+            signature.append(("C", id(item), item.pos().x(), item.pos().y()))
+        elif isinstance(item, FreeTextItem) and not getattr(item, "_is_ghost", False):
+            signature.append((
+                "T", id(item), item.pos().x(), item.pos().y(),
+                item.toPlainText(), item.font_size, item.is_bold,
+            ))
+    return tuple(signature)
+
+
+def _wire_label_candidates(wire: Wire, width: float, height: float):
+    """Prioridad: centro; lado contrario; desplazamiento mínimo.
+
+    Vertical -> izquierda/derecha; horizontal -> encima/debajo.
+    El caso diagonal se desplaza perpendicularmente al trazo.
+    """
+    dx = wire.p2.x() - wire.p1.x()
+    dy = wire.p2.y() - wire.p1.y()
+    length = math.hypot(dx, dy)
+    gap = 9.0
+    fractions = (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8)
+
+    for fraction in fractions:
+        center_x = wire.p1.x() + fraction * dx
+        center_y = wire.p1.y() + fraction * dy
+        for side in (-1, 1):
+            if abs(dx) < 1e-6 or abs(dy) < 1e-6:
+                if abs(dy) > abs(dx):  # vertical
+                    left = center_x - gap - width if side == -1 else center_x + gap
+                    top = center_y - height / 2
+                else:  # horizontal o tramo puntual
+                    left = center_x - width / 2
+                    top = center_y - gap - height if side == -1 else center_y + gap
             else:
-                tx = max(self.p1.x(), self.p2.x()) - 14.0
-                ty = mid_y - 6.0
-            painter.setFont(_px_font(8, True))
-            painter.setPen(QPen(QColor("#111111"), 1.2))
-            painter.drawText(QPointF(tx, ty), lbl)
+                normal_x = -dy / length
+                normal_y = dx / length
+                # Offset suficiente para que un texto horizontal no
+                # atraviese una línea oblicua.
+                clearance = math.hypot(width, height) / 2 + gap
+                left = center_x + normal_x * side * clearance - width / 2
+                top = center_y + normal_y * side * clearance - height / 2
+            yield QRectF(left, top, width, height), fraction, side
+
+
+def wire_label_layout(scene) -> dict[Wire, QRectF]:
+    """Situar automáticamente las etiquetas sin modificar el esquema.
+
+    Se calcula una solución común para impedir que los números se
+    tapen entre sí. El resultado solo afecta a la representación
+    visual: las coordenadas del cable y los datos .cade no cambian.
+    """
+    if scene is None:
+        return {}
+
+    items = scene.items()
+    signature = _wire_label_signature(items)
+    if getattr(scene, "_wire_label_signature_cache", None) == signature:
+        return scene._wire_label_layout_cache
+
+    wires = [item for item in items if isinstance(item, Wire)]
+    labeled = [wire for wire in wires if getattr(wire, "label", "").strip()]
+    if not labeled:
+        scene._wire_label_signature_cache = signature
+        scene._wire_label_layout_cache = {}
+        return {}
+
+    obstacles = [
+        item.sceneBoundingRect().adjusted(-2, -2, 2, 2)
+        for item in items
+        if (
+            (isinstance(item, ElectricalComponent) or isinstance(item, FreeTextItem))
+            and not getattr(item, "_is_ghost", False)
+            and not getattr(item, "_is_thumbnail", False)
+        )
+    ]
+    font_metrics = QFontMetricsF(_px_font(8, True))
+    height = font_metrics.height()
+    # Los tramos más largos tienen prioridad, luego el orden espacial;
+    # de esta manera el resultado no depende del orden de pintado.
+    labeled.sort(key=lambda wire: (
+        -math.hypot(wire.p2.x() - wire.p1.x(), wire.p2.y() - wire.p1.y()),
+        min(wire.p1.x(), wire.p2.x()),
+        min(wire.p1.y(), wire.p2.y()),
+        max(wire.p1.x(), wire.p2.x()),
+        max(wire.p1.y(), wire.p2.y()),
+        wire.label,
+        id(wire),
+    ))
+    chosen = {}
+    placed = []
+
+    for wire in labeled:
+        label = wire.label.strip()
+        width = max(1.0, font_metrics.horizontalAdvance(label))
+        best_rect = None
+        best_score = float("inf")
+
+        for rect, fraction, side in _wire_label_candidates(wire, width, height):
+            close = rect.adjusted(-2, -2, 2, 2)
+            # Ponderación: evitar textos repetidos y componentes es
+            # prioritario; el centro gana siempre que esté despejado.
+            overlaps_labels = sum(close.intersects(other) for other in placed)
+            overlaps_components = sum(close.intersects(other) for other in obstacles)
+            overlaps_wires = sum(
+                _label_line_intersects_rect(
+                    candidate.p1, candidate.p2, close
+                )
+                for candidate in wires
+            )
+            score = (
+                2000 * overlaps_labels
+                + 1000 * overlaps_components
+                + 180 * overlaps_wires
+                + 75 * abs(fraction - 0.5)
+            )
+            if score < best_score:
+                best_rect = rect
+                best_score = score
+            if score == 0:
+                break
+
+        chosen[wire] = best_rect
+        placed.append(best_rect.adjusted(-2, -2, 2, 2))
+
+    scene._wire_label_signature_cache = signature
+    scene._wire_label_layout_cache = chosen
+    return chosen
 
 
 class ElectricalComponent(QGraphicsObject):
