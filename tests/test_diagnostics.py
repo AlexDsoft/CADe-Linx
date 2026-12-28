@@ -14,7 +14,7 @@ from components.base import Wire
 from components.library import (
     Breaker3P, Motor3P, PowerSupply1P, PowerSupply3P, PowerSupply3PN,
 )
-from engine.diagnostics import analyze_scene
+from engine.diagnostics import analyze_scene, SHORT_CIRCUIT_CODES
 from engine.simulator import CircuitSimulator
 from engine.storage import restore_scene_from_dict
 
@@ -75,15 +75,15 @@ def test_corto_entre_fases_solo_si_cierra_magnetotermico(app):
     assert breaker in issue.components
 
 
-def test_motor_parado_no_se_considera_fallo_de_fase(app):
+def test_motor_parado_no_genera_avisos(app):
     scene = SchematicScene()
     motor = Motor3P("M1")
     scene.addItem(motor)
     CircuitSimulator(scene).step()
-    assert "PERDIDA_FASE" not in codes(scene)
+    assert analyze_scene(scene) == ()
 
 
-def test_motor_con_dos_fases_indica_borne_sin_tension(app):
+def test_motor_con_dos_fases_se_simula_sin_avisos(app):
     scene = SchematicScene()
     source = PowerSupply3P("X3")
     source.setPos(QPointF(300, 100))
@@ -94,30 +94,20 @@ def test_motor_con_dos_fases_indica_borne_sin_tension(app):
     draw(scene, source.t_l1.scene_pos(), motor.terminals[0].scene_pos())
     draw(scene, source.t_l2.scene_pos(), motor.terminals[1].scene_pos())
     CircuitSimulator(scene).step()
-    error = next(d for d in analyze_scene(scene) if d.code == "PERDIDA_FASE")
-    assert error.severity == "warning"
-    assert motor in error.components
-    assert "W1" in error.detail
+    assert analyze_scene(scene) == ()  # Sin evaluación de conexiones incompletas.
 
 
-def test_extremo_libre_no_es_cortocircuito(app):
+def test_extremo_libre_no_genera_avisos(app):
     scene = SchematicScene()
     wire = draw(scene, QPointF(80, 80), QPointF(80, 180))
-    issues = analyze_scene(scene)
-    assert any(d.code == "EXTREMO_LIBRE" and wire in d.wires for d in issues)
-    assert not any(d.severity == "error" for d in issues)
+    assert analyze_scene(scene) == ()
 
 
-def test_derivacion_no_dividida_se_advierte_sin_inventar_union(app):
+def test_derivacion_sin_nodo_no_genera_aviso(app):
     scene = SchematicScene()
     draw(scene, QPointF(100, 100), QPointF(100, 300))
     branch = draw(scene, QPointF(100, 200), QPointF(200, 200))
-    diagnostic = next(
-        d for d in analyze_scene(scene)
-        if d.code == "DERIVACION_SIN_NODO"
-    )
-    assert diagnostic.severity == "warning"
-    assert branch in diagnostic.wires
+    assert analyze_scene(scene) == ()
 
 
 def test_cruce_sin_union_no_es_cortocircuito(app):
@@ -149,18 +139,14 @@ def test_ejemplos_correctos_no_dan_falsos_cortocircuitos(app, filename):
     assert not any(d.severity == "error" for d in analyze_scene(scene))
 
 
-def test_union_neutro_tierra_solo_avisa_y_no_simula_disparo(app):
+def test_union_neutro_tierra_no_es_cortocircuito_ni_aviso(app):
     scene = SchematicScene()
     source = PowerSupply3PN("X3")
     source.setPos(QPointF(300, 100))
     scene.addItem(source)
     draw(scene, source.t_n.scene_pos(), source.t_pe.scene_pos())
     CircuitSimulator(scene).step()
-    issues = analyze_scene(scene)
-    neutral_earth = next(d for d in issues if d.code == "UNION_NEUTRO_TIERRA")
-    assert neutral_earth.severity == "warning"
-    assert "puesta a tierra" in neutral_earth.detail
-    assert not any(d.severity == "error" for d in issues)
+    assert analyze_scene(scene) == ()
 
 
 @pytest.mark.parametrize("filename", [
@@ -205,3 +191,41 @@ def test_maniobras_correctas_no_disparan_diagnosticos_criticos(app, filename):
     for _ in range(5):
         sim.step(0.1)
         assert not any(d.severity == "error" for d in analyze_scene(sc))
+
+
+def test_solo_codigos_de_cortocircuito_en_cualquier_estado(app):
+    """Contrato: la capa de avisos nunca evalúa calidad del esquema."""
+    sc = SchematicScene()
+    source = PowerSupply3PN("X3")
+    source.setPos(QPointF(300, 100))
+    sc.addItem(source)
+    m = Motor3P("M1")
+    m.setPos(QPointF(300, 450))
+    sc.addItem(m)
+    draw(sc, source.t_l1.scene_pos(), m.terminals[0].scene_pos())
+    draw(sc, QPointF(500, 300), QPointF(500, 350))  # Extremo libre.
+    CircuitSimulator(sc).step()
+    assert analyze_scene(sc) == ()
+
+    bridge = draw(sc, source.t_l1.scene_pos(), source.t_l2.scene_pos())
+    CircuitSimulator(sc).step()
+    diagnostics = analyze_scene(sc)
+    assert len(diagnostics) == 1
+    assert diagnostics[0].code == "CORTOCIRCUITO_ENTRE_FASES"
+    assert all(d.code in SHORT_CIRCUIT_CODES and d.severity == "error"
+               for d in diagnostics)
+    assert bridge in diagnostics[0].wires
+
+
+def test_fase_tierra_es_cortocircuito_en_el_modelo(app):
+    sc = SchematicScene()
+    source = PowerSupply3PN("X3")
+    source.setPos(QPointF(300, 100))
+    sc.addItem(source)
+    wire = draw(sc, source.t_l1.scene_pos(), source.t_pe.scene_pos())
+    CircuitSimulator(sc).step()
+    issues = analyze_scene(sc)
+    assert len(issues) == 1
+    assert issues[0].code == "CONTACTO_FASE_TIERRA"
+    assert issues[0].severity == "error"
+    assert wire in issues[0].wires
