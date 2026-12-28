@@ -1748,6 +1748,9 @@ class MainWindow(QMainWindow):
             tab.view.push_undo()
             w.label = new_lbl
             w.update()
+            # Las etiquetas se distribuyen conjuntamente; al cambiar un
+            # número pueden recolocarse los de conductores adyacentes.
+            tab.scene.update()
             self.mark_dirty()
 
     def _apply_text_props(self):
