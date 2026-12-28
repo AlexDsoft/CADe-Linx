@@ -35,7 +35,7 @@ def test_corto_pausa_simulacion_y_resalta_cable(app):
     assert window._diagnostics[0].code == "CORTOCIRCUITO_FASE_NEUTRO"
     assert wire.diagnostic_level == "error"
     assert window.btn_stop.isEnabled()
-    assert "Fallo eléctrico" in window.lbl_mode.text()
+    assert "Cortocircuito" in window.lbl_mode.text()
     assert window.btn_diagnostics.isVisible() or not window.isVisible()
     # Tras ocultar el panel se puede abrir sin reiniciar la simulación.
     window.btn_diagnostics.click()
@@ -51,7 +51,7 @@ def test_corto_pausa_simulacion_y_resalta_cable(app):
     window.close()
 
 
-def test_motor_con_fase_ausente_muestra_aviso_sin_parar_simulacion(app):
+def test_motor_con_fase_ausente_simula_sin_avisos(app):
     window = MainWindow()
     source = PowerSupply3P("X3")
     source.setPos(QPointF(300, 100))
@@ -67,11 +67,10 @@ def test_motor_con_fase_ausente_muestra_aviso_sin_parar_simulacion(app):
     window.start_simulation()
     assert window.sim_timer.isActive()
     assert not window._simulation_fault_paused
-    assert "PERDIDA_FASE" in {d.code for d in window._diagnostics}
-    row = next(i for i, d in enumerate(window._diagnostics)
-               if d.code == "PERDIDA_FASE")
-    window.diagnostics_list.setCurrentRow(row)
-    assert motor.diagnostic_level == "warning"
+    assert window._diagnostics == ()
+    assert not window.diagnostic_panel.isVisible()
+    assert not window.btn_diagnostics.isVisible()
+    assert motor.diagnostic_level is None
     window.stop_simulation()
     window.close()
 
@@ -115,8 +114,8 @@ def test_propiedades_bloqueadas_si_simulacion_pausada_por_corto(app):
     window.close()
 
 
-def test_aviso_tension_bobina_resalta_sin_pausar(app):
-    """Una bobina de 24 V conectada a 230 V no cierra el contactor."""
+def test_bobina_24_voltios_no_genera_avisos(app):
+    """La tensión afecta al funcionamiento, sin generar mensajes."""
     window = MainWindow()
     source = PowerSupply1P("X1")
     source.setPos(QPointF(300, 120))
@@ -134,16 +133,11 @@ def test_aviso_tension_bobina_resalta_sin_pausar(app):
     window.start_simulation()
     assert window.sim_timer.isActive()
     assert not coil.energized
-    warnings = [d for d in window._diagnostics
-                if d.code == "TENSION_INCORRECTA_BOBINA"]
-    assert len(warnings) == 1
-    assert "24 V" in warnings[0].detail
-    assert "230 V" in warnings[0].detail
-    assert warnings[0].severity == "warning"
-    row = next(i for i, d in enumerate(window._diagnostics)
-               if d.code == "TENSION_INCORRECTA_BOBINA")
-    window.diagnostics_list.setCurrentRow(row)
-    assert coil.diagnostic_level == "warning"
+    assert window._diagnostics == ()
+    assert window.diagnostics_list.count() == 0
+    assert not window.btn_diagnostics.isVisible()
+    assert not window.diagnostic_panel.isVisible()
+    assert coil.diagnostic_level is None
     window.stop_simulation()
     assert coil.diagnostic_level is None
     window.close()
