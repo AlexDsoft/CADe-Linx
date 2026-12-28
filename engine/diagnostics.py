@@ -18,6 +18,13 @@ from components.library import PowerSupply1P, PowerSupply3P, PowerSupply3PN
 from engine.simulator import pt_key
 
 
+SHORT_CIRCUIT_CODES = frozenset({
+    "CORTOCIRCUITO_ENTRE_FASES",
+    "CORTOCIRCUITO_FASE_NEUTRO",
+    "CONTACTO_FASE_TIERRA",
+})
+
+
 @dataclass(frozen=True)
 class ConnectionDiagnostic:
     code: str
