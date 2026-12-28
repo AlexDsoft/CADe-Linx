@@ -1,8 +1,7 @@
-"""Diagnóstico de alimentación de bobinas en el esquema del alumno.
+"""Simulación de tensión en bobinas sin ningún aviso de aprendizaje.
 
-Las bobinas tienen tensión nominal configurable. El simulador no inventa
-daños físicos: una tensión incompatible genera aviso y evita energizar
-en el modelo didáctico. Un circuito abierto NO es una avería.
+La tensión nominal influye únicamente en el comportamiento eléctrico
+modelado. Solo los cortocircuitos pueden mostrar avisos en la interfaz.
 """
 import json
 import os
@@ -46,37 +45,29 @@ def _scene_with_coil(nominal, *, line_line=False, cls=ContactorCoil):
     return scene, coil
 
 
-def _warnings(scene):
-    return [d for d in analyze_scene(scene)
-            if d.code == "TENSION_INCORRECTA_BOBINA"]
+def _short_circuits(scene):
+    return analyze_scene(scene)
 
 
-def test_bobina_24_voltios_con_230_debe_avisar_sin_energizar(app):
+def test_bobina_24_voltios_con_230_no_energiza_ni_avisa(app):
     scene, coil = _scene_with_coil(24)
     CircuitSimulator(scene).step()
     assert not coil.energized
-    warnings = _warnings(scene)
-    assert len(warnings) == 1
-    assert warnings[0].severity == "warning"
-    assert warnings[0].components == (coil,)
-    assert "24 V" in warnings[0].detail
-    assert "230 V" in warnings[0].detail
-    assert warnings[0].point is not None
+    assert _short_circuits(scene) == ()
 
 
 def test_bobina_230_entre_fase_y_neutro_funciona(app):
     scene, coil = _scene_with_coil(230)
     CircuitSimulator(scene).step()
     assert coil.energized
-    assert not _warnings(scene)
+    assert _short_circuits(scene) == ()
 
 
-def test_bobina_230_entre_fases_400_tiene_aviso(app):
+def test_bobina_230_entre_fases_400_no_energiza_ni_avisa(app):
     scene, coil = _scene_with_coil(230, line_line=True)
     CircuitSimulator(scene).step()
     assert not coil.energized
-    assert len(_warnings(scene)) == 1
-    assert "400 V" in _warnings(scene)[0].detail
+    assert _short_circuits(scene) == ()
 
 
 def test_bobina_400_entre_fases_400_funciona(app):
@@ -103,7 +94,7 @@ def test_timer_24_voltios_rechaza_230_sin_avanzar(app):
     CircuitSimulator(scene).step(0.1)
     assert not timer.energized
     assert timer.remaining_sec == timer.delay_sec
-    assert len(_warnings(scene)) == 1
+    assert _short_circuits(scene) == ()
 
 
 def test_guardar_abrir_y_adaptar_tension_nominal(app):
