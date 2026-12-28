@@ -65,7 +65,14 @@ class Wire(QGraphicsItem):
         path.lineTo(self.p2)
         stroke = QPainterPathStroker()
         stroke.setWidth(9.0)
-        return stroke.createStroke(path)
+        area = stroke.createStroke(path)
+        # Permitir seleccionar el cable pulsando también sobre su
+        # número, sin convertir todo el boundingRect en zona activa.
+        if self.scene() is not None and getattr(self, "label", "").strip():
+            label_rect = wire_label_layout(self.scene()).get(self)
+            if label_rect is not None:
+                area.addRect(label_rect.adjusted(-2, -2, 2, 2))
+        return area
 
     def paint(self, painter: QPainter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
