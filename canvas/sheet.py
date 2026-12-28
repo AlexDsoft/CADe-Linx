@@ -1027,6 +1027,9 @@ class SchematicView(QGraphicsView):
                     self.push_undo()
                     closest_cable.label = new_lbl
                     closest_cable.update()
+                    # La etiqueta vecina puede cambiar de lado al aparecer
+                    # esta numeración: refrescar todas las etiquetas visibles.
+                    self.scene().update()
                     self._notify_selection()
             return
 
