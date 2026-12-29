@@ -1,6 +1,10 @@
 import json
 import inspect
+import math
+import os
+import tempfile
 from PyQt6.QtCore import QPointF
+from PyQt6.QtWidgets import QGraphicsScene
 from components.base import ElectricalComponent, Wire, FreeTextItem
 import components.library as _lib
 
@@ -183,12 +187,78 @@ def restore_scene_from_dict(scene, data: dict):
 
 
 def save_schematic(scene, filepath: str):
+    """Guardar sin destruir la versión anterior si falla la escritura.
+
+    El fichero temporal reside en la misma carpeta que el destino, de
+    modo que os.replace sustituye el archivo de forma atómica.
+    """
     data = serialize_scene_to_dict(scene)
-    with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+    destination = os.path.abspath(filepath)
+    directory = os.path.dirname(destination)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=directory,
+            prefix=".cade-linx-", suffix=".tmp", delete=False,
+        ) as temp:
+            tmp_path = temp.name
+            json.dump(data, temp, indent=2, ensure_ascii=False)
+            temp.flush()
+            os.fsync(temp.fileno())
+        os.replace(tmp_path, destination)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+
+
+def _validate_loaded_schematic(data):
+    """Rechazar archivos dañados antes de alterar la hoja abierta.
+
+    Un tipo desconocido o un tramo roto no deben desaparecer en silencio
+    cuando el alumno vuelve a guardar el proyecto.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("El archivo .cade debe contener un objeto JSON")
+    for field in ("components", "wires", "texts"):
+        if not isinstance(data.get(field, []), list):
+            raise ValueError(f"El campo {field} debe ser una lista")
+    for i, component in enumerate(data.get("components", [])):
+        if not isinstance(component, dict):
+            raise ValueError(f"Componente {i} no válido")
+        name = component.get("type")
+        if name not in COMP_CLASSES:
+            raise ValueError(
+                f"Componente {i} no reconocido: {name!s}. "
+                "No se abre el archivo para evitar perder elementos."
+            )
+        try:
+            coordinates = (float(component.get("x", 0)), float(component.get("y", 0)))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Coordenadas inválidas en componente {i}") from exc
+        if not all(map(math.isfinite, coordinates)):
+            raise ValueError(f"Coordenadas inválidas en componente {i}")
+    for i, wire in enumerate(data.get("wires", [])):
+        if not isinstance(wire, dict):
+            raise ValueError(f"Cable {i} no válido")
+        try:
+            coordinates = tuple(float(wire[k]) for k in ("x1", "y1", "x2", "y2"))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"Coordenadas inválidas en cable {i}") from exc
+        if not all(map(math.isfinite, coordinates)):
+            raise ValueError(f"Coordenadas inválidas en cable {i}")
+    for i, annotation in enumerate(data.get("texts", [])):
+        if not isinstance(annotation, dict):
+            raise ValueError(f"Anotación {i} no válida")
 
 
 def load_schematic(scene, filepath: str):
-    with open(filepath, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    """Validar la apertura completa antes de sustituir la hoja actual."""
+    with open(filepath, "r", encoding="utf-8") as source:
+        data = json.load(source)
+    _validate_loaded_schematic(data)
+    # La restauración valida también metadatos y propiedades. Si falla,
+    # la escena del alumno permanece intacta: solo se limpia la temporal.
+    staging = QGraphicsScene()
+    restore_scene_from_dict(staging, data)
     restore_scene_from_dict(scene, data)
