@@ -97,7 +97,7 @@ def test_failed_open_never_empties_existing_scene(app, tmp_path, damage):
     path = tmp_path / f"defectuoso-{damage}.cade"
     path.write_text(text, encoding="utf-8")
 
-    with pytest.raises((ValueError, json.JSONDecodeError), match=""):
+    with pytest.raises((ValueError, json.JSONDecodeError)):
         load_schematic(scene, str(path))
     assert normalized(serialize_scene_to_dict(scene)) == before
 
@@ -240,3 +240,61 @@ def test_failed_export_restores_selection_and_does_not_change_data(
     assert source.isSelected()
     assert serialize_scene_to_dict(window.scene) == original
     window.close()
+
+
+def test_valid_open_from_existing_sheet_creates_new_tab_without_touching_original(
+    app, tmp_path
+):
+    window = MainWindow()
+    old_tab = window.current_tab()
+    old_tab.scene.addItem(PowerSupply1P("X1"))
+    before = serialize_scene_to_dict(old_tab.scene)
+
+    saved = sample_scene()
+    path = tmp_path / "ejercicio_alumno.cade"
+    save_schematic(saved, str(path))
+
+    window.open_file(str(path))
+    assert window.tabs.count() == 2
+    assert serialize_scene_to_dict(old_tab.scene) == before
+    loaded = window.current_tab()
+    assert loaded is not old_tab
+    assert loaded.file_path == str(path)
+    assert loaded.base_title == "ejercicio_alumno"
+    assert normalized(serialize_scene_to_dict(loaded.scene)) == normalized(
+        serialize_scene_to_dict(saved)
+    )
+    assert not loaded.dirty
+    assert not loaded.view.undo_stack
+    window.close()
+
+
+def test_undo_redo_restores_numbered_wire_and_component_state(app):
+    window = MainWindow()
+    scene = window.scene
+    view = window.view
+
+    original = serialize_scene_to_dict(scene)
+    view.push_undo()
+    cable = Wire(QPointF(100, 100), QPointF(100, 250))
+    cable.label = "41"
+    scene.addItem(cable)
+    altered = serialize_scene_to_dict(scene)
+    assert altered != original
+
+    view.undo()
+    assert serialize_scene_to_dict(scene) == original
+    view.redo()
+    assert serialize_scene_to_dict(scene) == altered
+    window.current_tab().dirty = False
+    window.close()
+
+
+def test_json_object_without_required_lists_cannot_clear_scene(app, tmp_path):
+    scene = sample_scene()
+    before = serialize_scene_to_dict(scene)
+    path = tmp_path / "incompleto.cade"
+    path.write_text('{"metadata": {"project": "VACIO"}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="incompleto"):
+        load_schematic(scene, str(path))
+    assert serialize_scene_to_dict(scene) == before
