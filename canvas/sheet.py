@@ -328,6 +328,8 @@ class SchematicView(QGraphicsView):
                     "x": float(item.pos().x()),
                     "y": float(item.pos().y()),
                 }
+                if hasattr(item, "nominal_voltage"):
+                    c_data["nominal_voltage"] = float(item.nominal_voltage)
                 if hasattr(item, "delay_sec"):
                     c_data["delay_sec"] = float(item.delay_sec)
                 if hasattr(item, "lamp_color"):
@@ -382,6 +384,8 @@ class SchematicView(QGraphicsView):
                 new_pos = QPointF(c["x"], c["y"]) + offset
                 item.setPos(new_pos)
                 item._last_elastic_pos = QPointF(item.pos())
+                if "nominal_voltage" in c and hasattr(item, "nominal_voltage"):
+                    item.nominal_voltage = float(c["nominal_voltage"])
                 if "delay_sec" in c:
                     item.delay_sec = float(c["delay_sec"])
                     item.remaining_sec = float(c["delay_sec"])
