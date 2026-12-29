@@ -4,6 +4,7 @@ from PyQt6.QtCore import QPointF
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygonF
 from PyQt6.QtWidgets import QApplication
 from ui.main_window import MainWindow
+from app_version import __version__
 
 
 def build_builtin_icon() -> QIcon:
@@ -38,6 +39,7 @@ def resource_path(relative_path: str) -> str:
 
 def main():
     app = QApplication(sys.argv)
+    app.setApplicationVersion(__version__)
     app.setApplicationName(os.environ.get("CADELINX_APP_NAME", "CADe Linx"))
     app.setDesktopFileName(os.environ.get("CADELINX_DESKTOP_ID", "cade-linx"))
 

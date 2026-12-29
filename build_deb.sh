@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-2.0.0}"
-MODE="${2:-stable}"
+VERSION="${1:-2.2.0~beta.1}"
+MODE="${2:-beta}"
 ARCH="all"
 
 case "$MODE" in
   beta)
-    PKG_NAME="cade-linx-v2"
-    APP_TITLE="CADe Linx v2 (Beta)"
-    BIN_NAME="cade-linx-v2"
-    INSTALL_DIR="/usr/share/cade-linx-v2"
-    ICON_NAME="cade-linx-v2"
-    DESKTOP_NAME="cade-linx-v2"
+    PKG_NAME="cade-linx-beta"
+    APP_TITLE="CADe Linx 2.2 Beta"
+    BIN_NAME="cade-linx-beta"
+    INSTALL_DIR="/usr/share/cade-linx-beta"
+    ICON_NAME="cade-linx-beta"
+    DESKTOP_NAME="cade-linx-beta"
     REGISTER_MIME=0
-    DESC_SUFFIX=" (edición v2 Beta instalable en paralelo con v1)"
+    DESC_SUFFIX=" (edición beta instalable en paralelo con CADe Linx estable)"
     ;;
   stable)
     PKG_NAME="cade-linx"
@@ -45,7 +45,7 @@ mkdir -p \
   "$PKG_DIR/usr/share/icons/hicolor/scalable/apps"
 
 # Copiar código fuente y recursos de la aplicación
-cp main.py icon.svg cadelinx.svg LICENSE README.md requirements.txt "$PKG_DIR${INSTALL_DIR}/"
+cp main.py app_version.py icon.svg cadelinx.svg LICENSE README.md requirements.txt "$PKG_DIR${INSTALL_DIR}/"
 for dir in canvas components engine ui; do
   cp -r "$dir" "$PKG_DIR${INSTALL_DIR}/"
 done
@@ -106,7 +106,7 @@ Version: ${VERSION}
 Section: electronics
 Priority: optional
 Architecture: ${ARCH}
-Depends: python3 (>= 3.8), python3-pyqt6, python3-pyqt6.qtsvg, xdg-utils, shared-mime-info, desktop-file-utils
+Depends: python3 (>= 3.10), python3-pyqt6, python3-pyqt6.qtsvg, xdg-utils, shared-mime-info, desktop-file-utils
 Installed-Size: ${INSTALLED_SIZE}
 Maintainer: Aleixandre Berlanga <alexdsoft@users.noreply.github.com>
 Description: Simulador de Automatismos Eléctricos${DESC_SUFFIX}

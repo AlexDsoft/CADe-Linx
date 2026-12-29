@@ -36,6 +36,7 @@ from components.library import (
     TerminalBlock, Breaker2P, Buzzer, Selector3Pos,
     PressureSwitch, Thermostat, LevelSwitch, _offer_label_sync
 )
+from app_version import __version__
 from engine.simulator import CircuitSimulator
 from engine.diagnostics import analyze_scene, SHORT_CIRCUIT_CODES
 from engine.storage import save_schematic, load_schematic
@@ -949,7 +950,7 @@ class MainWindow(QMainWindow):
         h_lay.addWidget(menubar)
         h_lay.addStretch(1)
 
-        badge = QLabel("v2.0")
+        badge = QLabel(f"v{__version__}")
         badge.setObjectName("BadgeBeta")
         h_lay.addWidget(badge)
         root_lay.addWidget(header)

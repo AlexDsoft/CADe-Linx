@@ -1,9 +1,43 @@
 # CADe Linx - Simulador de Automatismos Eléctricos para Linux, Windows y macOS
 
+## CADe Linx 2.2.0-beta.1 — próxima actualización (rama experimental)
+
+**Versión estable publicada actualmente: 2.1.0.** Esta beta es una revisión
+posterior y se prueba **sin actualizar `main` ni publicar una release**.
+
+- Numeración de conductores centrada cuando es posible y colocada en el lado
+  más despejado, con actualización automática al modificar el esquema.
+- Pruebas y revisión de maniobras, bobinas y conexiones sin mensajes
+  didácticos que corrijan el ejercicio del alumno.
+- Guardado seguro, apertura validada de proyectos `.cade`, mejora de
+  copiar/pegar y exportación a PDF, PNG y JPG.
+- Pruebas automáticas de regresión; el único diagnóstico eléctrico
+  previsto para la interfaz sigue siendo el cortocircuito. El
+  comportamiento observado al provocarlo se mantiene provisionalmente.
+- La beta de Linux se identifica como `cade-linx-beta` y **puede convivir**
+  con el paquete estable `cade-linx`. No asume la asociación predeterminada
+  de archivos `.cade`.
+
+**Paquetes beta:** GitHub Actions compila Windows, Linux y macOS desde
+`develop/simulator-refactor` y los guarda como artefactos de CI;
+no crea una publicación de GitHub automáticamente desde esa rama.
+Las compilaciones no sustituyen las pruebas de instalación en cada sistema.
+
+Para crear localmente la beta de Linux (sin instalarla):
+
+```bash
+./build_deb.sh 2.2.0~beta.1 beta
+```
+
+Para generar la versión estable será necesaria la autorización de
+integración en `main`, la actualización de `app_version.py` a
+`2.2.0`, las pruebas finales y la creación posterior de un tag.
+
+
 **CADe Linx** es un software educativo de diseño y simulación interactiva de esquemas eléctricos de fuerza y maniobra para **Linux, Windows y macOS**, desarrollado en Python 3 y PyQt6 bajo la normativa europea **UNE-EN 60617 (IEC 60617)**, **EN 50005** y **UNE-EN 81346**.
 
-## Novedades de CADe Linx v2.0
-- **Interfaz rediseñada:** barra de herramientas compacta con insignia `v2.0`, panel lateral de **Componentes** organizado en **9 categorías desplegables** con buscador, vista cuadrícula/lista y miniaturas vectoriales limpias, y panel derecho de **Propiedades**.
+## Funcionalidades incorporadas en la serie 2.0
+- **Interfaz rediseñada:** barra de herramientas compacta con insignia de versión, panel lateral de **Componentes** organizado en **9 categorías desplegables** con buscador, vista cuadrícula/lista y miniaturas vectoriales limpias, y panel derecho de **Propiedades**.
 - **Biblioteca ampliada (41 componentes):** incorpora contactos dobles **`NA+NC`** (como el contacto térmico doble `95-96` / `97-98`), **borne `X`**, `3P+N+PE`, tierra `PE` y numeración revisada en temporizadores (**TON**: NC `55-56` / NA `67-68`; **TOF**: NC `65-66` / NA `57-58`).
 - **Arrastre en bloque y elástico:** al seleccionar un circuito completo (componentes, textos y cables) y arrastrarlo desde cualquier elemento, todo el bloque se desplaza unido y ajustado a la rejilla (`10 px`), con `Ctrl + Z` en un solo paso y `Esc` para cancelar. Si se mueve un componente suelto cuyos cables no están seleccionados, los cables conectados se estiran de forma elástica.
 - **Esquemas en pestañas y herramientas de dibujo:** pestañas múltiples con creación (`+`), renombrado con doble clic, indicador `*` de cambios sin guardar y cierre discreto (`×`); herramienta de **texto libre**, selector de **tipo de cable**, rejilla configurable (`Puntos`, `Líneas` u `Oculta`) y zoom (`-`, `100 %`, `+` o `Ctrl + Rueda`).
@@ -50,8 +84,8 @@ python3 main.py
 
 ### Generar el paquete `.deb` localmente
 ```bash
-./build_deb.sh 2.0.0 stable          # Genera cade-linx con registro MIME *.cade (por defecto)
-./build_deb.sh 2.0.0~beta.1 beta     # Genera cade-linx-v2 instalable en paralelo
+./build_deb.sh 2.2.0~beta.1 beta    # Beta: cade-linx-beta, instalable en paralelo
+# ./build_deb.sh 2.2.0 stable      # Solo tras autorizar una versión estable
 ```
 
 ## Autoría y Licencia
