@@ -2040,6 +2040,8 @@ class MainWindow(QMainWindow):
             tab.scene.setSceneRect(0, 0, SchematicScene.MIN_W, SchematicScene.MIN_H)
             tab.scene.meta_project = "ARRANQUE DIRECTO MOTOR TRIFASICO"
             tab.scene.meta_author = "ALUMNO / PROFESOR"
+            tab.scene.meta_system = "CADe Linx"
+            tab.scene.meta_break_before_make = []
             tab.file_path = None
             tab.base_title = "Esquema 1"
             tab.dirty = False
@@ -2422,7 +2424,7 @@ class MainWindow(QMainWindow):
                 path += ".cade"
         try:
             save_schematic(tab.scene, path)
-        except OSError as exc:
+        except (OSError, ValueError, TypeError) as exc:
             QMessageBox.critical(self, "Error al guardar", f"No se pudo guardar el archivo:\n{exc}")
             return False
 
@@ -2452,13 +2454,26 @@ class MainWindow(QMainWindow):
             self.open_file(path)
 
     def open_file(self, path: str):
-        if self.sim_timer.isActive():
+        if self._active_sim_tab is not None:
             self.stop_simulation()
         cur = self.current_tab()
-        target = cur if (cur and self._is_tab_blank(cur)) else self.add_new_tab(os.path.splitext(os.path.basename(path))[0])
+        reuse_blank = cur is not None and self._is_tab_blank(cur)
+        target = cur if reuse_blank else self.add_new_tab(
+            os.path.splitext(os.path.basename(path))[0]
+        )
         try:
             load_schematic(target.scene, path)
         except Exception as exc:
+            # La carga es transaccional: no perder el esquema anterior y
+            # no dejar una pestaña vacía tras abrir un archivo defectuoso.
+            if not reuse_blank:
+                index = self.tabs.indexOf(target.container)
+                self._tabs_data.remove(target)
+                if index >= 0:
+                    self.tabs.removeTab(index)
+                target.container.deleteLater()
+                if cur is not None:
+                    self.tabs.setCurrentWidget(cur.container)
             QMessageBox.critical(self, "Error al abrir", f"No se pudo abrir el archivo:\n{path}\n\nDetalle: {exc}")
             return
         target.file_path = path
