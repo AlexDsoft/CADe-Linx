@@ -2515,56 +2515,102 @@ class MainWindow(QMainWindow):
         tab = self.current_tab()
         if not tab:
             return
-        if self.sim_timer.isActive():
+        if self._active_sim_tab is not None:
             self.stop_simulation()
         self.reset_tool_selection()
         default_name = f"{tab.base_title}.pdf"
-        path, _ = QFileDialog.getSaveFileName(
+        path, selected_filter = QFileDialog.getSaveFileName(
             self, "Exportar esquema", default_name,
             "Documento PDF (*.pdf);;Imagen PNG (*.png);;Imagen JPG (*.jpg)"
         )
         if not path:
             return
 
-        sc = tab.scene
-        for it in sc.selectedItems():
-            it.setSelected(False)
-
-        sr = sc.sceneRect()
-        W, H = int(sr.width()), int(sr.height())
+        # No convertir una exportación de imagen sin extensión en PDF.
+        # Respetar las extensiones que el usuario haya escrito expresamente.
         low = path.lower()
-
-        if low.endswith(".png") or low.endswith(".jpg") or low.endswith(".jpeg"):
-            img = QImage(W, H, QImage.Format.Format_ARGB32)
-            img.fill(Qt.GlobalColor.white)
-            painter = QPainter(img)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            sc.render(painter, QRectF(0, 0, W, H), QRectF(0, 0, W, H))
-            painter.end()
-            ok = img.save(path, "JPG", 95) if (low.endswith(".jpg") or low.endswith(".jpeg")) else img.save(path, "PNG")
-        else:
-            if not low.endswith(".pdf"):
+        if not low.endswith((".pdf", ".png", ".jpg", ".jpeg")):
+            if "PNG" in selected_filter:
+                path += ".png"
+            elif "JPG" in selected_filter:
+                path += ".jpg"
+            else:
                 path += ".pdf"
-            writer = QPdfWriter(path)
-            writer.setResolution(300)
-            writer.setPageSize(QPageSize(QPageSize.PageSizeId.A3))
-            writer.setPageOrientation(QPageLayout.Orientation.Landscape)
-            writer.setPageMargins(QMarginsF(6, 6, 6, 6), QPageLayout.Unit.Millimeter)
-            painter = QPainter(writer)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            pw, ph = float(writer.width()), float(writer.height())
-            scale = min(pw / max(1, W), ph / max(1, H))
-            target_w, target_h = W * scale, H * scale
-            off_x = (pw - target_w) / 2.0
-            off_y = (ph - target_h) / 2.0
-            sc.render(painter, QRectF(off_x, off_y, target_w, target_h), QRectF(0, 0, W, H))
-            painter.end()
-            ok = os.path.exists(path)
+
+        sc = tab.scene
+        selected = tuple(sc.selectedItems())
+        for item in selected:
+            item.setSelected(False)
+
+        ok = False
+        failure = None
+        try:
+            sr = sc.sceneRect()
+            W, H = max(1, int(sr.width())), max(1, int(sr.height()))
+            low = path.lower()
+            if low.endswith((".png", ".jpg", ".jpeg")):
+                image = QImage(W, H, QImage.Format.Format_ARGB32)
+                if image.isNull():
+                    raise RuntimeError("No se pudo reservar memoria para la imagen.")
+                image.fill(Qt.GlobalColor.white)
+                painter = QPainter(image)
+                if not painter.isActive():
+                    raise RuntimeError("No se pudo iniciar el dibujo de la imagen.")
+                try:
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                    sc.render(
+                        painter, QRectF(0, 0, W, H), QRectF(0, 0, W, H)
+                    )
+                finally:
+                    painter.end()
+                fmt = "JPG" if low.endswith((".jpg", ".jpeg")) else "PNG"
+                ok = image.save(path, fmt, 95) if fmt == "JPG" else image.save(path, fmt)
+            else:
+                writer = QPdfWriter(path)
+                writer.setResolution(300)
+                writer.setPageSize(QPageSize(QPageSize.PageSizeId.A3))
+                writer.setPageOrientation(QPageLayout.Orientation.Landscape)
+                writer.setPageMargins(
+                    QMarginsF(6, 6, 6, 6), QPageLayout.Unit.Millimeter
+                )
+                painter = QPainter()
+                if painter.begin(writer):
+                    try:
+                        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                        pw, ph = float(writer.width()), float(writer.height())
+                        scale = min(pw / W, ph / H)
+                        target_w, target_h = W * scale, H * scale
+                        off_x = (pw - target_w) / 2.0
+                        off_y = (ph - target_h) / 2.0
+                        sc.render(
+                            painter,
+                            QRectF(off_x, off_y, target_w, target_h),
+                            QRectF(0, 0, W, H),
+                        )
+                    finally:
+                        ended = painter.end()
+                    ok = bool(ended) and os.path.isfile(path) and os.path.getsize(path) > 0
+            if not ok:
+                failure = "No se pudo escribir el archivo."
+        except (OSError, RuntimeError, ValueError) as exc:
+            failure = str(exc)
+        finally:
+            # La exportación es solo una copia visual del plano:
+            # el alumno conserva su selección y el estado del editor.
+            for item in selected:
+                if item.scene() is sc:
+                    item.setSelected(True)
 
         if ok:
-            QMessageBox.information(self, "Exportación completada", f"Plano exportado correctamente en:\n{path}")
+            QMessageBox.information(
+                self, "Exportación completada",
+                f"Plano exportado correctamente en:\\n{path}",
+            )
         else:
-            QMessageBox.critical(self, "Error al exportar", f"No se pudo escribir el archivo:\n{path}")
+            QMessageBox.critical(
+                self, "Error al exportar",
+                f"No se pudo escribir el archivo:\\n{path}\\n\\n{failure or ''}",
+            )
 
     def closeEvent(self, event):
         if self.sim_timer.isActive():
