@@ -2604,12 +2604,12 @@ class MainWindow(QMainWindow):
         if ok:
             QMessageBox.information(
                 self, "Exportación completada",
-                f"Plano exportado correctamente en:\\n{path}",
+                f"Plano exportado correctamente en:\n{path}",
             )
         else:
             QMessageBox.critical(
                 self, "Error al exportar",
-                f"No se pudo escribir el archivo:\\n{path}\\n\\n{failure or ''}",
+                f"No se pudo escribir el archivo:\n{path}\n\n{failure or ''}",
             )
 
     def closeEvent(self, event):
