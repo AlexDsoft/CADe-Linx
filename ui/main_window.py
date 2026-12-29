@@ -2405,12 +2405,12 @@ class MainWindow(QMainWindow):
     # ARCHIVOS, CAJETÍN Y EXPORTACIÓN
     # ==========================================
     def new_project(self):
-        if self.sim_timer.isActive():
+        if self._active_sim_tab is not None:
             self.stop_simulation()
         self.add_new_tab()
 
     def _save_tab(self, tab: SheetTab, force_dialog: bool = False) -> bool:
-        if self.sim_timer.isActive():
+        if self._active_sim_tab is not None:
             self.stop_simulation()
         path = tab.file_path
         if force_dialog or not path:
@@ -2445,7 +2445,7 @@ class MainWindow(QMainWindow):
             self._save_tab(tab, force_dialog=True)
 
     def open_project(self):
-        if self.sim_timer.isActive():
+        if self._active_sim_tab is not None:
             self.stop_simulation()
         path, _ = QFileDialog.getOpenFileName(
             self, "Abrir esquema CADe Linx", "", "Archivos CADe Linx (*.cade)"
@@ -2613,7 +2613,7 @@ class MainWindow(QMainWindow):
             )
 
     def closeEvent(self, event):
-        if self.sim_timer.isActive():
+        if self._active_sim_tab is not None:
             self.stop_simulation()
         for tab in list(self._tabs_data):
             if tab.dirty:
