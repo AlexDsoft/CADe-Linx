@@ -185,8 +185,8 @@ def test_closing_last_tab_resets_hidden_metadata(app):
 
 @pytest.mark.parametrize("filename,filter_name,extension,header", [
     ("plano", "Documento PDF (*.pdf)", ".pdf", b"%PDF-"),
-    ("plano", "Imagen PNG (*.png)", ".png", b"\\x89PNG"),
-    ("plano", "Imagen JPG (*.jpg)", ".jpg", b"\\xff\\xd8"),
+    ("plano", "Imagen PNG (*.png)", ".png", b"\x89PNG"),
+    ("plano", "Imagen JPG (*.jpg)", ".jpg", b"\xff\xd8"),
 ])
 def test_export_respects_format_and_preserves_scene(
     app, tmp_path, monkeypatch, filename, filter_name, extension, header
