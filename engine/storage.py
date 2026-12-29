@@ -220,6 +220,9 @@ def _validate_loaded_schematic(data):
     """
     if not isinstance(data, dict):
         raise ValueError("El archivo .cade debe contener un objeto JSON")
+    for required in ("components", "wires"):
+        if required not in data:
+            raise ValueError(f"Archivo .cade incompleto: falta {required}")
     for field in ("components", "wires", "texts"):
         if not isinstance(data.get(field, []), list):
             raise ValueError(f"El campo {field} debe ser una lista")
