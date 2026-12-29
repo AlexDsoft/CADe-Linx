@@ -65,6 +65,7 @@ jobs:
           VERSION_SAFE="$(printf '%s' "$VERSION" | tr '.-' '__')"
 
           if printf '%s\n' "$VERSION" | grep -qiE -- '-(alpha|beta|rc)\.'; then
+            IS_PRE="true"
             DEB_MODE="beta"
             PKG_NAME="cade-linx-beta"
             APP_NAME="CADe Linx 2.2 Beta"
