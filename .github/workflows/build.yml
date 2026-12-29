@@ -57,8 +57,14 @@ jobs:
           fi
 
           VERSION="${TAG#v}"
-          if ! printf '%s\n' "$VERSION" | grep -qE '^[0-9]+\\.[0-9]+\\.[0-9]+(-(alpha|beta|rc)\\.[0-9]+)?
-            IS_PRE="true"
+          if ! printf '%s\n' "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$'; then
+            echo "Versión no válida: ${VERSION}" >&2
+            exit 1
+          fi
+          DEB_VERSION="$(printf '%s' "$VERSION" | tr '-' '~')"
+          VERSION_SAFE="$(printf '%s' "$VERSION" | tr '.-' '__')"
+
+          if printf '%s\n' "$VERSION" | grep -qiE -- '-(alpha|beta|rc)\.'; then
             DEB_MODE="beta"
             PKG_NAME="cade-linx-beta"
             APP_NAME="CADe Linx 2.2 Beta"
@@ -242,159 +248,5 @@ jobs:
             - **macOS (DMG):** `${{ needs.prepare.outputs.mac_dmg_name }}.dmg`
 
             *(Las versiones `-alpha`, `-beta` y `-rc` se publican como **Pre-release** y en Linux se instalan en paralelo como `cade-linx-beta` sin reemplazar la estable. Los tres paquetes deben compilar antes de publicar.)*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-; then
-            echo "Versión no válida: ${VERSION}" >&2
-            exit 1
-          fi
-          DEB_VERSION="$(printf '%s' "$VERSION" | tr '-' '~')"
-          VERSION_SAFE="$(printf '%s' "$VERSION" | tr '.-' '__')"
-
-          if printf '%s\n' "$VERSION" | grep -qiE -- '-(alpha|beta|rc)\\.'; then
-            IS_PRE="true"
-            DEB_MODE="beta"
-            PKG_NAME="cade-linx-v2"
-            APP_NAME="CADe Linx v2"
-            WIN_NAME="CADe_Linx_v2_Beta_Win"
-            MAC_DMG_NAME="CADe_Linx_v2_Beta_Mac"
-            RELEASE_TITLE="CADe Linx ${TAG} (Beta — Windows, Linux .deb y macOS .dmg)"
-          else
-            IS_PRE="false"
-            DEB_MODE="stable"
-            PKG_NAME="cade-linx"
-            APP_NAME="CADe Linx"
-            WIN_NAME="CADe_Linx_Win"
-            MAC_DMG_NAME="CADe_Linx_Mac"
-            RELEASE_TITLE="CADe Linx ${TAG} (Windows, Linux .deb y macOS .dmg)"
-          fi
-
-          {
-            echo "tag=${TAG}"
-            echo "version=${VERSION}"
-            echo "deb_version=${DEB_VERSION}"
-            echo "is_prerelease=${IS_PRE}"
-            echo "deb_mode=${DEB_MODE}"
-            echo "pkg_name=${PKG_NAME}"
-            echo "app_name=${APP_NAME}"
-            echo "win_name=${WIN_NAME}"
-            echo "mac_dmg_name=${MAC_DMG_NAME}"
-            echo "release_title=${RELEASE_TITLE}"
-          } >> "$GITHUB_OUTPUT"
-
-  build-windows:
-    needs: [prepare]
-    runs-on: windows-latest
-    steps:
-      - name: Clonar repositorio
-        uses: actions/checkout@v4
-      - name: Configurar Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
-          cache: "pip"
-      - name: Instalar dependencias y PyInstaller
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller pillow
-      - name: Generar icono .ico para Windows
-        run: |
-          python -c "from PIL import Image, ImageDraw; img = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle([0, 0, 255, 255], radius=48, fill='#1565C0'); d.polygon([(148,32),(64,144),(124,144),(108,224),(192,112),(132,112)], fill='#FFD600'); img.save('icon.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
-      - name: Compilar ejecutable para Windows (.exe)
-        run: |
-          pyinstaller --noconfirm --onefile --windowed --icon=icon.ico --add-data "icon.svg;." --name "${{ needs.prepare.outputs.win_name }}" main.py
-      - name: Subir artefacto Windows
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-exe
-          path: dist/*.exe
-
-  build-linux:
-    needs: [prepare]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Clonar repositorio
-        uses: actions/checkout@v4
-      - name: Construir paquete instalador (.deb)
-        env:
-          DEB_VERSION: ${{ needs.prepare.outputs.deb_version }}
-          DEB_MODE: ${{ needs.prepare.outputs.deb_mode }}
-        run: |
-          chmod +x build_deb.sh
-          ./build_deb.sh "$DEB_VERSION" "$DEB_MODE"
-      - name: Subir artefacto Linux (.deb)
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-deb
-          path: dist/*.deb
-
-  build-macos:
-    needs: [prepare]
-    runs-on: macos-latest
-    steps:
-      - name: Clonar repositorio
-        uses: actions/checkout@v4
-      - name: Configurar Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
-      - name: Instalar dependencias y PyInstaller
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller pillow
-      - name: Generar icono .icns para macOS
-        run: |
-          python -c "from PIL import Image, ImageDraw; img = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0)); d = ImageDraw.Draw(img); d.rounded_rectangle([0, 0, 1023, 1023], radius=192, fill='#1565C0'); d.polygon([(592,128),(256,576),(496,576),(432,896),(768,448),(528,448)], fill='#FFD600'); img.save('icon_1024.png')"
-          mkdir -p icon.iconset
-          for sz in 16 32 128 256 512; do sips -z $sz $sz icon_1024.png --out icon.iconset/icon_${sz}x${sz}.png; dbl=$((sz * 2)); sips -z $dbl $dbl icon_1024.png --out icon.iconset/icon_${sz}x${sz}@2x.png; done
-          iconutil -c icns icon.iconset -o icon.icns
-      - name: Compilar aplicacion e instalador macOS (.dmg)
-        env:
-          APP_NAME: ${{ needs.prepare.outputs.app_name }}
-          DMG_NAME: ${{ needs.prepare.outputs.mac_dmg_name }}
-        run: |
-          pyinstaller --noconfirm --windowed --icon=icon.icns --add-data "icon.svg:." --name "${APP_NAME}" main.py
-          mkdir -p dmg_root
-          cp -R "dist/${APP_NAME}.app" dmg_root/
-          ln -s /Applications dmg_root/Applications
-          hdiutil create -volname "${APP_NAME}" -srcfolder dmg_root -ov -format UDZO "dist/${DMG_NAME}.dmg"
-      - name: Subir artefacto macOS (.dmg)
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-dmg
-          path: dist/*.dmg
-
-  publish-release:
-    needs: [prepare, build-windows, build-linux, build-macos]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.prepare.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Descargar compilaciones
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-      - name: Publicar Release Automatica en GitHub
-        uses: softprops/action-gh-release@v2
-        with:
-          fail_on_unmatched_files: false
-          files: |
-            artifacts/windows-exe/*.exe
-            artifacts/linux-deb/*.deb
-            artifacts/macos-dmg/*.dmg
-          tag_name: ${{ needs.prepare.outputs.tag }}
-          name: ${{ needs.prepare.outputs.release_title }}
-          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
-          body: |
-            Versión de **CADe Linx** compilada automáticamente para Windows, Linux y macOS:
-            - **Windows (portable):** `${{ needs.prepare.outputs.win_name }}.exe`
-            - **Debian / Ubuntu / Linux Mint:** `${{ needs.prepare.outputs.pkg_name }}_${{ needs.prepare.outputs.deb_version }}_all.deb`
-            - **macOS (Apple Silicon / DMG):** `${{ needs.prepare.outputs.mac_dmg_name }}.dmg` *(estado: ${{ needs.build-macos.result == 'success' && 'incluido' || 'pendiente por cola de ejecutores en GitHub' }})*
-
-            *(Las versiones `-alpha`, `-beta` y `-rc` se publican como **Pre-release** y en Linux se instalan en paralelo como `cade-linx-v2` sin reemplazar la v1.)*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
